@@ -16,6 +16,7 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ### Changed
 
+- **kubernetes v1.37.2 → v1.37.3** (Cléa #91, probed green in a bare container, released 2026-11-25): the default `kubernetes_version` of `cluster` and `opentofu-local` and the kubectl pin in `scripts/setup.sh`. Same minor, so the Talos pair guard is unchanged; `task test` passes. Rung: mocked: no cluster was moved to v1.37.3, an existing one moves through `task cluster-upgrade`. Left out of this cycle: plumber (deferred, #478), cilium (probe failed), others not probed.
 - **commitizen 4.19.3 → 4.20.1** (Cléa #91, probed green in a bare container, released 2026-11-24): the CI `pip install` pin; `cz check` passes on 4.20.1 over the last 15 commits of main. Rung: mocked. Left out of this cycle: plumber (deferred, #478), cilium (probe failed); the OpenAether-apps pins are not covered by this routine.
 
 ## [0.5.2] — 2026-12-04

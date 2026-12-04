@@ -47,7 +47,7 @@ HELM_VERSION="4.3.2"
 # kubectl and aws-cli install from a named URL; the three Python tools via pip.
 # CHECKOV_VERSION and YAMLLINT_VERSION MUST equal their pip pins in ci.yml (check-version-drift.sh).
 # renovate: datasource=github-releases depName=kubernetes/kubernetes extractVersion=^v(?<version>.*)$
-KUBECTL_VERSION="1.37.2"
+KUBECTL_VERSION="1.37.3"
 # renovate: datasource=github-tags depName=aws/aws-cli
 AWSCLI_VERSION="2.39.4"
 # renovate: datasource=pypi depName=checkov
