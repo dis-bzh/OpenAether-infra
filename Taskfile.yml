@@ -123,6 +123,7 @@ tasks:
       # unreadable table or pin) is the gate itself failing. It runs BEFORE the banner:
       # a failure after "green" is a banner that lied.
       - ./scripts/dev/check-evidence-age.sh --warn
+      - ./scripts/dev/check-vex-expiry.sh --warn
       - cmd: |
           echo
           if [ "${RENDER_CHECK_ALLOW_OFFLINE:-0}" = 1 ]; then
@@ -2183,6 +2184,14 @@ tasks:
       of `task lint`, which must stay offline. Usage: task check-flux-digests [-- --write]
     cmds:
       - ./scripts/dev/check-flux-image-digests.sh {{.CLI_ARGS}}
+
+  vex-check:
+    desc: >-
+      Enforce the `Expires:` rule of .vex/openaether-infra.openvex.json (one date, at most 90 days
+      after the statement, not past). Date-driven, so in neither `task lint` nor `task test`; it runs
+      daily in repo-settings.yml. Usage: task vex-check [-- --warn]
+    cmds:
+      - ./scripts/dev/check-vex-expiry.sh {{.CLI_ARGS}}
 
   evidence-check:
     desc: >-

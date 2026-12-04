@@ -14,6 +14,10 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ## [Unreleased]
 
+### Added
+
+- **`check-vex-expiry.sh` / `task vex-check`**: the `Expires:` rule of the VEX file is enforced (one date, at most 90 days after the statement, not past). Daily in `repo-settings.yml`, warning in `task preflight`. Rung: mocked (`test-vex-expiry.sh`, 10 cases).
+
 ### Changed
 
 - **kubernetes v1.37.2 → v1.37.3** (Cléa #91, probed green in a bare container, released 2026-11-25): the default `kubernetes_version` of `cluster` and `opentofu-local` and the kubectl pin in `scripts/setup.sh`. Same minor, so the Talos pair guard is unchanged; `task test` passes. Rung: mocked: no cluster was moved to v1.37.3, an existing one moves through `task cluster-upgrade`. Left out of this cycle: plumber (deferred, #478), cilium (probe failed), others not probed.
