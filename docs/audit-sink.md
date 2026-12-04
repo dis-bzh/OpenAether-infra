@@ -195,8 +195,8 @@ logs move to their own issue instead of keeping #318 open for months. `same_prov
 attacker the sink exists for, can delete the rule and nothing fires (section 5 only covers all control planes being down). So the alarm that matters runs
 **off the cluster**: `audit-sink-check.sh` on a timer on the operator or bastion host, every 10 minutes, with a **watcher key pair that can list and read
 versions but write nothing**, held only there (never in OpenBao, never the shipper's pair). `audit-sink-check.sh --no-decrypt` is that mode (lock, delete markers,
-newest object age per node against `--max-age`, no password; mocked only: the timer, the notification and a real store are not done). The weekly full run with the escrowed password stays with the operator.
-The notification path must also be off the cluster (a mail or a message from that host); the bastion's closed egress needs the sink host and that endpoint.
+newest object age per node against `--max-age`, no password; mocked only). The weekly full run with the escrowed password stays with the operator.
+`scripts/ops/audit-sink-watch.sh` wraps it for the timer (`scripts/ops/systemd/audit-sink-watch.{service,timer}`, every 10 minutes): it alerts on the first failure and again every hour while it lasts (`OA_WATCH_ALERT_URL` webhook or `OA_WATCH_ALERT_CMD`), says once when it recovers, and pings `OA_WATCH_HEARTBEAT_URL` on every green run, which must be an external dead-man service so that a dead host or timer is noticed too. Both the notification and the heartbeat leave the host, never the cluster; the bastion's closed egress needs the sink host and those endpoints. **Not proven:** a real store, a real notification and a real dead-man service (the 0.6.0 Scaleway lab, 11.5 point 2); today it is mocked (`test-audit-sink-watch.sh`).
 
 **11.2 #393, in four layers.**
 
@@ -204,7 +204,7 @@ The notification path must also be off the cluster (a mail or a message from tha
 |---|---|---|
 | Prevent | an OVH sink only in its **own OVH project and user**; the recipe exits 2 without `OVH_SINK_PROJECT_ID` | done (attestation, not a check) |
 | Reduce | pair a cluster with a sink on a provider whose S3 takes bucket policies (Scaleway: UNVERIFIED here), a policy denying the pair every `Delete*`, versioning, lock and retention call and every other bucket; OVH clusters then use Scaleway, the reverse of lab 23 | design; a lab must show the denials |
-| Detect | the watcher of 11.1 raises on a current delete marker and on a default retention that differs from the tfvars (what the pair on OVH can still do) | check exists (2b, lock); not scheduled, not off-cluster |
+| Detect | the watcher of 11.1 raises on a current delete marker and on a default retention that differs from the tfvars (what the pair on OVH can still do) | check exists (2b, lock); scheduled and notifying off-cluster by the units above, mocked only |
 | State | the pair on OVH shared with other buckets, or without a project of its own, is documented as able to read them and to blind a reader | done (section 4) |
 
 **11.3 Custody, one line each.** Write pair: the shipper, in OpenBao `secret/audit/sink`. Watcher pair: the operator host only, list and read. Repository password: OpenBao
