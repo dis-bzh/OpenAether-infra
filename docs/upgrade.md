@@ -752,8 +752,12 @@ partition, and `task cluster-upgrade` rolls it forward the usual way. It is vali
 while the node's previous partition still holds the version you want: a further
 upgrade overwrites it.
 
-A second run, at patch level (Talos 1.14.5 back to 1.14.4, Scaleway, lab 66, 2026-11-24): about 64 s, 0 failed
-API requests, and `cluster-verify` back to 31 of 31 once the node was on the old version again.
+A second run, at patch level (Talos 1.14.5 back to 1.14.4, Kubernetes unchanged at 1.37.2, Scaleway, 3 control
+planes + 8 workers, one worker rolled back, lab 66, 2026-11-24, one run): Ready on 1.14.4 in about 64 s, and 0
+failures out of 149 samples of a 1 Hz API probe. While the node stayed on 1.14.4, `cluster-verify` was red
+(`MIXED`, 30 passed, 1 failed). A second `rollback` brought it back to 1.14.5 (about 155 s to Ready), and
+`cluster-verify` then passed 31 of 31. The probe watched the API, not the workloads on the drained node. Not
+run at patch level: a control plane.
 
 ### A control plane: not across a minor that bumps etcd
 

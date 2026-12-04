@@ -416,8 +416,8 @@ The lane keeps the previous image, which only lets a NEW node boot the previous
 Talos; `converge-versions.sh` refuses a pin below what the fleet runs and no
 script wraps `talosctl rollback`. A runbook exists, "Going back" in `upgrade.md`
 (a worker: `talosctl rollback`; control planes across 1.13 to 1.14: a restore of
-the pre-upgrade snapshot), drilled by hand once on Scaleway on 2026-10-12; the
-copy-back of the state is not measured. The supported route, the Kubernetes rule
+the pre-upgrade snapshot), drilled by hand on Scaleway on 2026-10-12 and, for one
+worker at patch level only, on 2026-11-24; the copy-back of the state is not measured. The supported route, the Kubernetes rule
 and a per-release drill are the owner's decisions (#270, open).
 
 ## 8. Release mechanics
