@@ -298,6 +298,15 @@ Rung: **by the cloud runs written in `CHANGELOG.md` `[0.5.0]`** (labs 52 and 53:
 
 Existing Longhorn and OpenBao values (apps 0.5.0 lowered instance-manager CPU to 5 percent and the OpenBao request to 100m) apply to fresh installs for Longhorn; an existing cluster keeps its Longhorn setting until changed in the UI or settings.
 
+## From 0.5.1 to 0.5.2 (an existing cluster)
+
+Rung: **mocked. The move of a 0.5.1 install to the 0.5.2 tags was not run on any cloud.** **Supported path: the previous release only.**
+
+1. Check out the 0.5.2 tag of this repository. Set `git_ref = "refs/tags/0.5.2"` in the tfvars (OpenAether-apps `refs/tags/0.5.2` must exist). No Talos, Kubernetes or Cilium pin moves.
+2. `task cluster-up PROVIDER=… ROLE=…`, plan read before apply.
+3. flux2 moves to 2.10.1 on a running cluster only through `task cluster-bootstrap-sync` (`CHANGELOG.md` `[0.5.2]`).
+4. Read `task cluster-verify` before calling the move done.
+
 ## From 0.5.0 to 0.5.1 (an existing cluster)
 
 Rung: **by the cloud runs written in `CHANGELOG.md` `[0.5.1]`** (labs 0.5.1 L1 and L2, n=1 each), which moved a cluster built on `main` to the fix branch. **The move of a 0.5.0 install to the tags, the one you will run, is not shown.** **Supported path: the previous release only.** 0.5.0 to 0.5.1.

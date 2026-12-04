@@ -130,7 +130,7 @@ run "default_renders_no_verification" {
     error_message = "with the flag off nothing about verification may be rendered"
   }
   assert {
-    condition     = strcontains(local.flux_bootstrap_manifest, "    name: refs/tags/0.5.1\n  timeout: 60s\n---\napiVersion: kustomize.toolkit.fluxcd.io/v1")
+    condition     = strcontains(local.flux_bootstrap_manifest, "    name: refs/tags/0.5.2\n  timeout: 60s\n---\napiVersion: kustomize.toolkit.fluxcd.io/v1")
     error_message = "the GitRepository must stay byte-identical to the released render"
   }
 }
@@ -172,11 +172,11 @@ run "a_commit_pin_reaches_the_gitrepository_and_the_substitute" {
     git_commit = "0123456789abcdef0123456789abcdef01234567"
   }
   assert {
-    condition     = strcontains(local.flux_bootstrap_manifest, "    name: refs/tags/0.5.1\n    commit: 0123456789abcdef0123456789abcdef01234567\n  timeout: 60s\n")
+    condition     = strcontains(local.flux_bootstrap_manifest, "    name: refs/tags/0.5.2\n    commit: 0123456789abcdef0123456789abcdef01234567\n  timeout: 60s\n")
     error_message = "the GitRepository must carry ref.commit next to ref.name"
   }
   assert {
-    condition     = strcontains(local.flux_bootstrap_manifest, "      GIT_REF: refs/tags/0.5.1\n      GIT_COMMIT: 0123456789abcdef0123456789abcdef01234567\n")
+    condition     = strcontains(local.flux_bootstrap_manifest, "      GIT_REF: refs/tags/0.5.2\n      GIT_COMMIT: 0123456789abcdef0123456789abcdef01234567\n")
     error_message = "the Kustomization must substitute GIT_COMMIT"
   }
 }
