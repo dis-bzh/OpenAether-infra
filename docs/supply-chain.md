@@ -85,8 +85,9 @@ substitution is a lab question (#385).
   `.vex/openaether-infra.openvex.json` (a purl per product, `not_affected` with a
   justification); the scan reads the file once it has a statement. Each statement is scoped to an
   image digest and carries, as in OpenAether-apps, an `action_statement` (what removes it) and one
-  `Expires:` date at most 90 days out. No check in this repository enforces that date yet: read it
-  with the scans of each release tag (`release-checklist.md`, the SBOM line).
+  `Expires:` date at most 90 days out. `check-vex-expiry.sh` (`task vex-check`) enforces it: exactly one date,
+  at most 90 days after the statement's timestamp, not past. It runs daily in `repo-settings.yml` (red
+  once a statement expires) and warns in `task preflight`.
 - **Not covered:** what `OpenAether-apps` deploys (charts, the other images), the layers inside
   the images (the inventory reads references, Trivy reads the layers), and signatures (no cosign
   verification anywhere yet).

@@ -44,3 +44,7 @@ jobs:
           ./scripts/dev/check-required-checks.sh
           "${GITHUB_REPOSITORY%/*}" "${GITHUB_REPOSITORY#*/}"
           --tolerate-unreadable-bypass
+
+      # Date-driven, so here and not in CI: it goes red when an exemption expires, with no commit.
+      - name: VEX statements still current
+        run: ./scripts/dev/check-vex-expiry.sh
