@@ -14,6 +14,10 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ## [Unreleased]
 
+### Changed
+
+- **commitizen 4.19.3 → 4.20.1** (Cléa #91, probed green in a bare container, released 2026-11-24): the CI `pip install` pin; `cz check` passes on 4.20.1 over the last 15 commits of main. Rung: mocked. Left out of this cycle: plumber (deferred, #478), cilium (probe failed); the OpenAether-apps pins are not covered by this routine.
+
 ## [0.5.2] — 2026-12-04
 
 Fix release of 0.5.1 (pairs with OpenAether-apps 0.5.2). Scope reduced by the owner to what is proven plus code checked without a cluster: what needs a lab and did not get one is marked **not proven** and does not block the release. Cloud reading: Scaleway (2026-11-18, infra `34dae91`: `infra-apply` refused a node-creating plan and `cluster-up` then joined the node) and OVH (2026-12-01 and 2026-12-03, infra `6b3068b`: install from empty rc 0 in 13:28 and 10:39; Talos 1.14.3 to 1.14.4 on 6 nodes, longest API gap 1 s). Each once, on commits before the release commit; flux2 2.10.1 and the `audit-sink-check.sh --no-decrypt` mode came after both and **no cluster ran them**. Known open: Scaleway control-plane roll, longest API gap about 55 s (#42); a plan after a grow interrupted before the join blocked 15 min on Scaleway, the bound added for it (#490) is mocked only; after the OVH roll `cluster-verify` failed one check (two Gateway pods on one worker), so `cluster-upgrade` ended non-zero. Upgrade from 0.5.1 only, and the move of a 0.5.1 install to the tags was not run.
