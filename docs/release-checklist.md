@@ -251,6 +251,9 @@ procedure is [`upgrade.md`](upgrade.md); what a *release* adds to it:
       the running SCHEMATIC compared, not just the version tag; then
       `infra-plan ... STRICT=1` exits 0 and `cluster-up` prints `No changes.`
       `cluster-upgrade.sh` does not retry a failing apply, on purpose.
+- [ ] the way back, on one cloud: a worker `talosctl rollback` with the probe
+      running (failed requests recorded, `cluster-verify` green again); the control
+      plane route is a snapshot restore, never a second `rollback` (`upgrade.md`, #270).
 
 ### Proof rows new since 0.1.0
 
