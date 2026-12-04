@@ -4,10 +4,13 @@
 # It creates nothing and calls no provider. The principal is yours to give (PAIR_PRINCIPAL, OPERATOR_PRINCIPAL), else a
 # placeholder is printed. Infra #368: the replica pair had no recipe; docs/backup-policy.md, section 4, says how to use it.
 #
-#   scripts/ops/backup-key-recipe.sh <cluster.tfvars> <primary|replica|loki|audit-sink|audit-sink-secondary>
+#   scripts/ops/backup-key-recipe.sh <cluster.tfvars> <primary|replica|verify-primary|verify-replica|loki|audit-sink|audit-sink-secondary>
 #
 # primary  backup/s3-primary  -> s3-<project>-<provider>-backups-<env>            (restic, Barman, Longhorn)
 # replica  backup/s3-replica  -> <that bucket>-backup, on the replica store       (restic, the CNPG archive copy, etcd, the verifier)
+# verify-primary  backup/s3-verify-primary -> the primary's bucket, READ ONLY (the backup verifier, apps #148)
+# verify-replica  backup/s3-verify-replica  -> the replica's bucket, READ ONLY. The verifier runs restic with --no-lock, so no write is
+#                 needed; both pairs are optional (without them it keeps the write-capable ones and says so in its log).
 # loki     observability/loki-s3 -> s3-<project>-<provider>-logs-<env>
 # audit-sink            audit/sink           -> s3-<project>-<provider>-audit-<env> on the first audit sink's store (infra #318, docs/audit-sink.md)
 # audit-sink-secondary  audit/sink-secondary -> the same name on the second sink's store (audit_sink_placement = both)
@@ -22,16 +25,19 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/audit-sink.sh"
-USAGE="usage: backup-key-recipe.sh <cluster.tfvars> <primary|replica|loki|audit-sink|audit-sink-secondary>"
+USAGE="usage: backup-key-recipe.sh <cluster.tfvars> <primary|replica|verify-primary|verify-replica|loki|audit-sink|audit-sink-secondary>"
 TFVARS="${1:?$USAGE}"; KIND="${2:?$USAGE}"
 [ -f "$TFVARS" ] || { echo "✗ tfvars not found: $TFVARS" >&2; exit 2; }
-case "$KIND" in primary | replica | loki | audit-sink | audit-sink-secondary) ;; *) echo "✗ kind must be primary, replica, loki, audit-sink or audit-sink-secondary" >&2; exit 2 ;; esac
+case "$KIND" in primary | replica | verify-primary | verify-replica | loki | audit-sink | audit-sink-secondary) ;; *) echo "✗ kind must be primary, replica, verify-primary, verify-replica, loki, audit-sink or audit-sink-secondary" >&2; exit 2 ;; esac
+# A verify pair lives where its read-write twin does: same bucket, same other buckets to close.
+RO=0; BASE_KIND="$KIND"
+case "$KIND" in verify-primary) RO=1; BASE_KIND=primary ;; verify-replica) RO=1; BASE_KIND=replica ;; esac
 command -v jq >/dev/null 2>&1 || { echo "✗ jq required" >&2; exit 2; }
 
 CLUSTER="$(tfv "$TFVARS" cluster_name)"; ROLE="$(tfv "$TFVARS" cluster_role)"; ENVN="$(tfv "$TFVARS" environment)"
 PROVIDER="$(tfv_provider "$TFVARS")"
 STORE_PROVIDER="$PROVIDER"   # who HOLDS the bucket: the replica pair lives on the replica store, which may be another cloud (lab 19: OVH)
-if [ "$KIND" = replica ]; then rp="$(provider_of_endpoint "$(tfv "$TFVARS" s3_replica_endpoint)")"; [ -z "$rp" ] || STORE_PROVIDER="$rp"; fi
+if [ "$BASE_KIND" = replica ]; then rp="$(provider_of_endpoint "$(tfv "$TFVARS" s3_replica_endpoint)")"; [ -z "$rp" ] || STORE_PROVIDER="$rp"; fi
 SINK_EP=""; SINK_PROJECT=""
 case "$KIND" in audit-sink | audit-sink-secondary)
   oa_audit_sink_load "$TFVARS" || exit 2
@@ -52,7 +58,7 @@ PROJECT="$(oa_project "$CLUSTER" "$(tfv "$TFVARS" bucket_suffix)")"
 STATE="$(oa_state_bucket "$PROJECT" "$PROVIDER" "$ENVN")"; ARTIFACT="$(oa_artifact_bucket "$PROJECT" "$PROVIDER" "$ROLE" "$ENVN")"
 BACKUPS="$(oa_backup_bucket "$PROJECT" "$PROVIDER" "$ENVN")"; LOGS="$(oa_logs_bucket "$PROJECT" "$PROVIDER" "$ENVN")"
 AUDIT="$(oa_audit_bucket "$PROJECT" "$PROVIDER" "$ENVN")"
-case "$KIND" in primary) OWN="$BACKUPS"; OTHERS=("$STATE" "$ARTIFACT" "$LOGS") ;;
+case "$BASE_KIND" in primary) OWN="$BACKUPS"; OTHERS=("$STATE" "$ARTIFACT" "$LOGS") ;;
                 replica) OWN="$BACKUPS-backup"; OTHERS=("$STATE-backup" "$ARTIFACT-backup") ;;
                 loki)    OWN="$LOGS"; OTHERS=("$STATE" "$ARTIFACT" "$BACKUPS") ;;
                 # The sink's own bucket, and the buckets of this cluster that sit on the SAME store (an account's other buckets are open
@@ -71,8 +77,12 @@ OBJ_ACTIONS='["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultip
 echo "# ${KIND} pair for ${STORE_PROVIDER}${SINK_PROJECT} (bucket ${OWN})"
 echo
 echo "## Rights the pair must hold on ${OWN} (nothing else; apps/base/backup/README.md, 'S3 rights of a dedicated key pair')"
-echo "  bucket:  s3:ListBucket (it is also HeadBucket), s3:GetBucketLocation, s3:ListBucketMultipartUploads"
+echo "  bucket:  s3:ListBucket (it is also HeadBucket), s3:GetBucketLocation$([ "$RO" = 1 ] || echo ", s3:ListBucketMultipartUploads")"
 case "$KIND" in
+  verify-*)
+    OBJ_ACTIONS='["s3:GetObject"]'
+    echo "  objects: s3:GetObject only   (the verifier runs restic with --no-lock and the Barman stage only reads, apps #148)"
+    echo "  withheld: s3:PutObject, s3:DeleteObject, s3:DeleteObjectVersion, multipart, versioning, lifecycle, object-lock and retention changes, bucket deletion, every other bucket" ;;
   audit-sink*)
     OBJ_ACTIONS='["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]'
     echo "  objects: s3:GetObject, s3:PutObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts   (NO delete of any kind: the shipper writes with"
@@ -92,11 +102,12 @@ case "$KIND" in audit-sink*) [ "$STORE_PROVIDER" != ovh ] || {
 if [ "$STORE_PROVIDER" != ovh ]; then
   echo
   echo "## Bucket policy of ${OWN} (apply with the operator's keys: aws s3api put-bucket-policy --bucket ${OWN} --policy file://policy.json)"
-  jq -n --arg b "$OWN" --argjson objact "$OBJ_ACTIONS" --argjson pp "$(principal "$PAIR")" --argjson op "$(opprincipal "$OPER")" '{
+  BACT='["s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketMultipartUploads"]'; [ "$RO" = 0 ] || BACT='["s3:ListBucket", "s3:GetBucketLocation"]'
+  jq -n --arg b "$OWN" --argjson bact "$BACT" --argjson objact "$OBJ_ACTIONS" --argjson pp "$(principal "$PAIR")" --argjson op "$(opprincipal "$OPER")" '{
     Version: "2023-04-17", Id: ("oa-" + $b),
     Statement: [
       {Sid: "operator", Effect: "Allow", Principal: $op, Action: "s3:*", Resource: [$b, ($b + "/*")]},
-      {Sid: "pair-bucket", Effect: "Allow", Principal: $pp, Action: ["s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketMultipartUploads"], Resource: $b},
+      {Sid: "pair-bucket", Effect: "Allow", Principal: $pp, Action: $bact, Resource: $b},
       {Sid: "pair-objects", Effect: "Allow", Principal: $pp,
        Action: $objact, Resource: ($b + "/*")}]}'
   for b in "${OTHERS[@]}"; do
@@ -109,8 +120,13 @@ if [ "$STORE_PROVIDER" != ovh ]; then
 fi
 echo
 echo "## Then prove it, before and after seeding"
-echo "  S3_ENDPOINT=<endpoint> S3_BUCKET=${OWN} AWS_ACCESS_KEY_ID=<ak> AWS_SECRET_ACCESS_KEY=<sk> OpenAether-apps/scripts/ops/check-backup-key-rights.sh"
+[ "$RO" = 1 ] || echo "  S3_ENDPOINT=<endpoint> S3_BUCKET=${OWN} AWS_ACCESS_KEY_ID=<ak> AWS_SECRET_ACCESS_KEY=<sk> OpenAether-apps/scripts/ops/check-backup-key-rights.sh"
 case "$KIND" in
+  verify-*)
+    VP=OA_BACKUP_VERIFY_; [ "$KIND" = verify-primary ] || VP=OA_BACKUP_VERIFY_REPLICA_
+    echo "  (check-backup-key-rights.sh needs write rights: do NOT run it with this pair. The isolation check asserts the read-only shape instead.)"
+    echo "  ${VP}S3_ACCESS_KEY_ID=<ak> ${VP}S3_SECRET_ACCESS_KEY=<sk> scripts/ops/s3-isolation-check.sh ${TFVARS}   (list own bucket allowed, put and delete refused, every other bucket refused)"
+    echo "  then seed it: the same variables with scripts/ops/seed-openbao.sh (writes secret/backup/s3-verify-$([ "$KIND" = verify-primary ] && echo primary || echo replica))" ;;
   audit-sink*)
     SEEDVAR=OA_AUDIT_SINK_S3; [ "$KIND" = audit-sink ] || SEEDVAR=OA_AUDIT_SINK_SECONDARY_S3
     echo "  ${SEEDVAR}_ACCESS_KEY_ID=<ak> ${SEEDVAR}_SECRET_ACCESS_KEY=<sk> scripts/ops/seed-openbao.sh ...   (the seed writes secret/audit/sink)"

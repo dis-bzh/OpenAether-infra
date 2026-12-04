@@ -6,7 +6,7 @@
 #                                  with --delimiter / it answers the CommonPrefixes of those keys instead
 #   buckets/<name>/objects.json    what list-objects-v2 answers: {"Contents": [{Key, LastModified}]}, filtered by --prefix
 #   id/<ACCESS_KEY>   no file = full access; else lines: "bucket <name>" (the only buckets it may touch),
-#                     "no-version-delete" (DeleteObjectVersion refused), "invalid" (the store does not know the key)
+#                     "no-version-delete" (DeleteObjectVersion refused), "read-only" (put-object and every delete-object refused: a verifier pair), "invalid" (the store does not know the key)
 #   refuse/<op> or refuse/<op>.<bucket>   the error text this call answers with (the provider "not supporting" it)
 #   ignore/<op>       the call is accepted and does nothing (a store that says yes and means no)
 #   calls.log         "<access key> <operation> <bucket>" per request
@@ -54,6 +54,7 @@ if [ -f "$FAKE_S3/id/$ak" ]; then
   grep -qx invalid "$FAKE_S3/id/$ak" && fail InvalidAccessKeyId "The access key does not exist"
   if [ -d "$B" ]; then
     grep -qx "bucket $bucket" "$FAKE_S3/id/$ak" || fail AccessDenied "Access Denied"
+    if { [ "$op" = put-object ] || [ "$op" = delete-object ]; } && grep -qx read-only "$FAKE_S3/id/$ak"; then fail AccessDenied "Access Denied"; fi
     if [ "$op" = delete-object ] && [ -n "$vid" ] && grep -qx no-version-delete "$FAKE_S3/id/$ak"; then fail AccessDenied "Access Denied"; fi
   fi
 fi
@@ -90,7 +91,8 @@ case "$op" in
   # failed on Scaleway, 2026-10-16). A version is deleted with `delete-object --version-id`, and a store that allows it answers
   # success for a version that does not exist; a non-numeric id is refused as InvalidArgument (Scaleway).
   delete-object-version) echo "aws: [ERROR]: argument operation: Invalid choice, valid choices are: delete-object, delete-objects" >&2; exit 252 ;;
-  delete-object) [ -n "$key" ] && [ -n "$vid" ] || fail InvalidArgument "key and version id are required"
+  delete-object) [ -n "$key" ] && [ -z "$vid" ] && exit 0   # S3 answers 204 for a key that is not there (a delete marker on a versioned bucket)
+                 [ -n "$key" ] && [ -n "$vid" ] || fail InvalidArgument "key and version id are required"
                  case "$vid" in *[!0-9]*) fail InvalidArgument "Invalid version id specified" ;; esac
                  # strict-vid: like Scaleway, only a version id the store issued is well formed
                  if [ -f "$FAKE_S3/strict-vid" ] && [ "$vid" != "$(cat "$FAKE_S3/last-vid" 2>/dev/null)" ]; then fail InvalidArgument "Invalid version id specified"; fi

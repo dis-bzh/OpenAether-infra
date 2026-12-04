@@ -130,6 +130,21 @@ if [ "$AS_PLACEMENT" != off ]; then
   done
 fi
 
+# The backup verifier's READ-ONLY pairs (apps #148): optional, so a cluster without them keeps the write-capable pairs and the verifier
+# says so. One pair per store (backup-key-recipe.sh verify-primary|verify-replica); no fallback to the operator's keys, which would
+# be the opposite of the point.
+VERIFY_PATHS=()
+for vkind in primary replica; do
+  if [ "$vkind" = primary ]; then vpre=OA_BACKUP_VERIFY_S3; else vpre=OA_BACKUP_VERIFY_REPLICA_S3; fi
+  v="${vpre}_ACCESS_KEY_ID"; vak="${!v:-}"; v="${vpre}_SECRET_ACCESS_KEY"; vsk="${!v:-}"
+  [ -n "$vak" ] || [ -n "$vsk" ] || continue
+  [ -n "$vak" ] && [ -n "$vsk" ] || fail "${vpre}_ACCESS_KEY_ID and ${vpre}_SECRET_ACCESS_KEY go together: set both or neither"
+  SINK_ENV+=("VF${vkind}_AK=$vak" "VF${vkind}_SK=$vsk")
+  SINK_DOCS+="
+    doc backup/s3-verify-${vkind} access_key=VF${vkind}_AK secret_key=VF${vkind}_SK"
+  VERIFY_PATHS+=("backup/s3-verify-${vkind}")
+done
+
 # Alerting endpoints are real in production and arbitrary on a throwaway cluster. Say which of the two happened.
 SLACK_URL="${OA_SLACK_WEBHOOK_URL:-}"
 DMS_URL="${OA_DEADMANSSWITCH_URL:-}"
@@ -253,6 +268,10 @@ report_backup_keys() { # <secret path> <what it feeds> <shared|dedicated> <bucke
 }
 report_backup_keys backup/s3-primary "restic, Longhorn and CNPG" "$BKEYS" "$BUCKET" OA_BACKUP_S3 "the operator's keys for the primary store"
 report_backup_keys backup/s3-replica "the second copy" "$RBKEYS" "${BUCKET}-backup" OA_BACKUP_REPLICA_S3 "the keys the replica store was opened with"
+for p in ${VERIFY_PATHS[@]+"${VERIFY_PATHS[@]}"}; do
+  if grep -q "^+ $p\$" <<<"$OUT"; then echo "  $p got the read-only pair you gave: the verifier no longer holds a delete right."
+  elif grep -q "^= $p\$" <<<"$OUT"; then echo "⚠ $p already existed and was left alone: the pair you set was not applied. Replace the entry by hand (docs/admin-access.md, section 3)."; fi
+done
 # The audit sink: said from OpenBao's answers, like the lines above.
 for i in "${!SINK_PATHS[@]}"; do
   p="${SINK_PATHS[$i]}"

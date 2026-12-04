@@ -127,6 +127,22 @@ OUT="$(check "${DED[@]}" OA_ISOLATION_REAL_VERSION=1)"; RC=$?
 is "real version, Loki may delete: exit 1" 1 "$RC"
 grep -q "✗ $LG delete-version *expected denied *observed allowed" <<<"$OUT" && ok "caught only with a real version" || bad "$OUT"
 
+echo "--- the verifier's read-only pairs: list and head on their own bucket, put and delete refused ---"
+RO=(OA_BACKUP_VERIFY_S3_ACCESS_KEY_ID=VPAK OA_BACKUP_VERIFY_S3_SECRET_ACCESS_KEY=VPSK
+    OA_BACKUP_VERIFY_REPLICA_S3_ACCESS_KEY_ID=VRAK OA_BACKUP_VERIFY_REPLICA_S3_SECRET_ACCESS_KEY=VRSK)
+rolimit() { limit "$1" "$2" keep-vd; echo read-only >>"$FAKE_S3/id/$1"; }
+fresh; rolimit VPAK "$BK"; rolimit VRAK "$BK-backup"
+OUT="$(check "${RO[@]}")"; RC=$?
+is "exit 0" 0 "$RC"
+grep -q "✓ $BK put-object *expected denied" <<<"$OUT" && grep -q "✓ $BK delete-object *expected denied" <<<"$OUT" && grep -q "✓ $BK-backup put-object" <<<"$OUT" && ok "put and delete are asserted denied on both stores" || bad "$OUT"
+grep -q "✓ $BK head-bucket" <<<"$OUT" && grep -q "✓ $ST list" <<<"$OUT" && ok "own bucket readable, the state bucket refused" || bad "$OUT"
+grep -q "delete-version" <<<"$OUT" && bad "the version probes ran for a read-only pair" || ok "no version probe for a read-only pair"
+grep -qE 'VPSK|VRSK' <<<"$OUT" && bad "a secret was printed" || ok "no secret in the output"
+fresh; limit VPAK "$BK" keep-vd; rolimit VRAK "$BK-backup"   # primary verifier pair can write: the write-capable shape
+OUT="$(check "${RO[@]}")"; RC=$?
+is "a verify pair that may write: exit 1" 1 "$RC"
+grep -q "✗ $BK put-object *expected denied *observed allowed" <<<"$OUT" && grep -q "✗ $BK delete-object *expected denied *observed allowed" <<<"$OUT" && ok "named, put and delete" || bad "$OUT"
+grep -c "VPAK put-object" "$FAKE_S3/calls.log" | grep -qx 1 && grep -q "OPKEY delete-object $BK" "$FAKE_S3/calls.log" && ok "the operator removed the probe the wrong pair wrote" || bad "no cleanup: $(grep -E 'put-object|delete-object' "$FAKE_S3/calls.log")"
 echo
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$PASS" -gt 0 ] && [ "$FAIL" -eq 0 ]
