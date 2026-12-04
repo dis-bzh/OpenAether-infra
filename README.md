@@ -28,7 +28,7 @@ account.
 
 ## Version
 
-**Current release: 0.5.1**, a fix release of 0.5.0 (pairs with OpenAether-apps 0.5.1): a grow no longer touches the nodes that stay, the Scaleway app load balancer allow list installs in one pass, new bastions run Ubuntu 24.04, OVH load balancer members are one set per pool, `task backup-final`, and `cluster-security` asks the cluster. No Talos, Kubernetes, Cilium or Flux pin moves. See `[0.5.1]` in `CHANGELOG.md` for what was and was not proven. Upgrade from 0.5.0 only.
+**Current release: 0.5.2**, a fix release of 0.5.1 (pairs with OpenAether-apps 0.5.2): `git_commit` pins the apps by commit, `infra-apply` refuses a plan that would create a node, Talos tunnels hold above 10 nodes, flux2 2.10.1 (not run on a cluster). See `[0.5.2]` in `CHANGELOG.md` for what was and was not proven. Upgrade from 0.5.1 only. Before it: 0.5.1, a fix release of 0.5.0 (pairs with OpenAether-apps 0.5.1): a grow no longer touches the nodes that stay, the Scaleway app load balancer allow list installs in one pass, new bastions run Ubuntu 24.04, OVH load balancer members are one set per pool, `task backup-final`, and `cluster-security` asks the cluster. No Talos, Kubernetes, Cilium or Flux pin moves. See `[0.5.1]` in `CHANGELOG.md` for what was and was not proven. Upgrade from 0.5.0 only.
 
 **0.5.0** (released 2026-11-15; `CHANGELOG.md`, `[0.5.0]`): a performance and sizing release, 3 workers (one per zone) of a bigger type instead of 4, bounded retry of a provider "out of stock", OVH verify fixes, Kubernetes v1.37.2.
 

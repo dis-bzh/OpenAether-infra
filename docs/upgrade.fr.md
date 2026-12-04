@@ -305,6 +305,15 @@ Palier : **par les essais cloud écrits dans `CHANGELOG.md` `[0.5.0]`** (labs 52
 
 Les valeurs Longhorn et OpenBao d'apps 0.5.0 (CPU des instance-managers à 5 %, demande OpenBao à 100m) s'appliquent aux installations neuves pour Longhorn ; un cluster existant garde son réglage Longhorn tant qu'il n'est pas changé.
 
+## De la 0.5.1 à la 0.5.2 (un cluster existant)
+
+Palier : **simulé. Le passage d'une installation 0.5.1 aux tags 0.5.2 n'a été lancé sur aucun cloud.** **Chemin pris en charge : la version précédente seulement.**
+
+1. Extraire le tag 0.5.2 de ce dépôt. Mettre `git_ref = "refs/tags/0.5.2"` dans le tfvars (le tag `refs/tags/0.5.2` d'OpenAether-apps doit exister). Aucun pin Talos, Kubernetes ou Cilium ne bouge.
+2. `task cluster-up PROVIDER=… ROLE=…`, plan lu avant l'apply.
+3. flux2 ne passe en 2.10.1 sur un cluster existant que par `task cluster-bootstrap-sync` (`CHANGELOG.md` `[0.5.2]`).
+4. Lire `task cluster-verify` avant de considérer le passage terminé.
+
 ## De la 0.5.0 à la 0.5.1 (un cluster existant)
 
 Palier : **par les essais cloud écrits dans `CHANGELOG.md` `[0.5.1]`** (labs 0.5.1 L1 et L2, n=1 chacun), qui ont fait passer un cluster construit sur `main` à la branche de correctifs. **Le passage d'une installation 0.5.0 aux tags, celui que vous jouerez, n'est pas montré.** **Chemin supporté : la version précédente seulement.** De 0.5.0 à 0.5.1.
