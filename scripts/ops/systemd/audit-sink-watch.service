@@ -1,0 +1,21 @@
+# Off-cluster watcher of the audit sink (docs/audit-sink.md 11.1). Install on the operator or bastion host, NOT in the cluster:
+#   install -m 0644 scripts/ops/systemd/audit-sink-watch.* /etc/systemd/system/ ; systemctl enable --now audit-sink-watch.timer
+# Adapt WorkingDirectory (a checkout of this repository) and the tfvars path. The environment file (mode 0600, root) holds the
+# WATCHER pair (list and read only), OA_WATCH_ALERT_URL or OA_WATCH_ALERT_CMD and OA_WATCH_HEARTBEAT_URL; it is never in git.
+[Unit]
+Description=OpenAether audit sink watcher (off cluster)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/openaether-infra
+EnvironmentFile=/etc/openaether/audit-sink-watch.env
+ExecStart=/opt/openaether-infra/scripts/ops/audit-sink-watch.sh /etc/openaether/audit-sink.tfvars
+TimeoutStartSec=300
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+StateDirectory=openaether-audit-watch
+Environment=OA_WATCH_STATE_DIR=/var/lib/openaether-audit-watch

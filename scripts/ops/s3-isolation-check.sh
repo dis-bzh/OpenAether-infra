@@ -5,7 +5,8 @@
 #   source .env.sh && OA_LOKI_S3_ACCESS_KEY_ID=... scripts/ops/s3-isolation-check.sh <cluster.tfvars>
 #
 # Identities (a pair is skipped when its variables are unset): the operator's keys on each store, OA_LOKI_S3_*,
-# OA_BACKUP_S3_* (primary backups bucket), OA_BACKUP_REPLICA_S3_* (its -backup twin). Probes, all harmless:
+# OA_BACKUP_S3_* (primary backups bucket), OA_BACKUP_REPLICA_S3_* (its -backup twin), OA_BACKUP_VERIFY_S3_* and
+# OA_BACKUP_VERIFY_REPLICA_S3_* (the verifier's READ-ONLY pairs on those two buckets, apps #148). Probes, all harmless:
 #   list    ListObjectsV2, one key: may this identity read the bucket at all?
 #   head    HeadBucket on the pair's OWN bucket (asserted allowed): barman-cloud and the Loki client call it first, and a pair
 #           without the bucket-read right (Scaleway: ObjectStorageBucketsRead and s3:ListBucket in the bucket policy) lists
@@ -16,6 +17,9 @@
 #           OA_ISOLATION_REAL_VERSION=1 settles it: the operator's keys write one tiny probe object in the pair's own
 #           bucket, the pair tries to delete that real version, and the operator removes what is left. This WRITES (one
 #           object, one version) and is off by default.
+#   put / delete   (read-only pairs only, OA_BACKUP_VERIFY_*) PutObject of one tiny probe key and DeleteObject of a key that does
+#           not exist, both asserted denied. A pair that is wrongly allowed leaves at most one probe object, which the operator's
+#           keys then remove (a delete marker may remain on a versioned bucket: say so, do not hide it).
 # Expected: a dedicated pair lists its own bucket and nothing else; with backup_immutability not off it may not call
 # DeleteObjectVersion on it (OA_EXPECT_NO_VERSION_DELETE=0/1 overrides). The operator's keys are listed for contrast and
 # never asserted. A bucket that does not exist is skipped, not counted as "denied".
@@ -64,7 +68,18 @@ rg_of() { [ "$1" = p ] && printf '%s' "$PRIMARY_REGION" || printf '%s' "$REPLICA
 # probe <ak> <sk> <store p|r> <list|head|delver> <bucket> -> allowed | denied | absent | error:<text>
 probe() {
   local ak="$1" sk="$2" st="$3" what="$4" b="$5" out rc=0
-  if [ "$what" = list ]; then
+  if [ "$what" = put ]; then
+    out="$(_oa_s3api "$ak" "$sk" "$(ep_of "$st")" "$(rg_of "$st")" put-object --bucket "$b" --key oa-isolation-probe-ro --body "$PROBE_BODY" 2>&1)" || rc=$?
+    # a pair that was allowed wrote something: the operator takes it back out before anything else is read
+    if [ "$rc" -eq 0 ]; then
+      local vid oak="$OPAK" osk="$OPSK"; [ "$st" = p ] || { oak="$RPAK"; osk="$RPSK"; }
+      vid="$(jq -r '.VersionId // empty' <<<"$out" 2>/dev/null)" || vid=""
+      _oa_s3api "$oak" "$osk" "$(ep_of "$st")" "$(rg_of "$st")" delete-object --bucket "$b" --key oa-isolation-probe-ro \
+        ${vid:+--version-id "$vid"} --bypass-governance-retention >/dev/null 2>&1 || echo "  ⚠ $b: the read-only pair wrote oa-isolation-probe-ro and the operator could not remove it; delete it by hand" >&2
+    fi
+  elif [ "$what" = delobj ]; then
+    out="$(_oa_s3api "$ak" "$sk" "$(ep_of "$st")" "$(rg_of "$st")" delete-object --bucket "$b" --key oa-isolation-probe-ro-absent 2>&1)" || rc=$?
+  elif [ "$what" = list ]; then
     out="$(_oa_s3api "$ak" "$sk" "$(ep_of "$st")" "$(rg_of "$st")" list-objects-v2 --bucket "$b" --max-keys 1 2>&1)" || rc=$?
   elif [ "$what" = head ]; then
     out="$(_oa_s3api "$ak" "$sk" "$(ep_of "$st")" "$(rg_of "$st")" head-bucket --bucket "$b" 2>&1)" || rc=$?
@@ -95,8 +110,8 @@ report() { # <label> <expected> <observed> <asserted 0|1>
 }
 
 DEDICATED=0
-check_identity() { # <name> <ak> <sk> <store p|r> <own bucket> <asserted 1|0> — dedicated pairs are asserted, operator keys are not
-  local name="$1" ak="$2" sk="$3" st="$4" own="$5" asserted="$6" row b bs kind exp obs
+check_identity() { # <name> <ak> <sk> <store p|r> <own bucket> <asserted 1|0> [ro] — dedicated pairs are asserted, operator keys are not
+  local name="$1" ak="$2" sk="$3" st="$4" own="$5" asserted="$6" ro="${7:-}" row b bs kind exp obs
   echo "▶ $name ($([ "$st" = p ] && echo "primary store" || echo "replica store"))"
   for row in "${BUCKETS[@]}"; do
     IFS='|' read -r b bs kind <<<"$row"
@@ -111,6 +126,12 @@ check_identity() { # <name> <ak> <sk> <store p|r> <own bucket> <asserted 1|0> �
       obs="$(probe "$ak" "$sk" "$st" head "$b")"
       report "$b head-bucket" allowed "$obs" 1
       [ "$obs" != denied ] || echo "    ^ HeadBucket is denied on this pair's own bucket: it lists and writes, yet barman-cloud / Loki fail on their first call. Scaleway: add ObjectStorageBucketsRead to the pair's IAM set and s3:ListBucket to the bucket policy (docs/backup-policy.md, section 4)."
+      if [ "$ro" = ro ]; then
+        # A read-only pair never needs the version probes: it must not write or delete at all.
+        report "$b put-object" denied "$(probe "$ak" "$sk" "$st" put "$b")" 1
+        report "$b delete-object" denied "$(probe "$ak" "$sk" "$st" delobj "$b")" 1
+        continue
+      fi
       REAL_VID=""
       if [ "$REAL" = 1 ]; then
         oak="$OPAK"; osk="$OPSK"; [ "$st" = p ] || { oak="$RPAK"; osk="$RPSK"; }
@@ -157,16 +178,18 @@ echo "▶ The operator's keys, for contrast (not asserted)"
 check_identity "operator, primary store" "$OPAK" "$OPSK" p "" 0
 if [ "$PRIMARY_EP" != "$REPLICA_EP" ] && [ -n "$RPAK" ]; then check_identity "operator, replica store" "$RPAK" "$RPSK" r "" 0; fi
 
-add_pair() { # <label> <ak var> <sk var> <store> <own bucket>
+add_pair() { # <label> <ak var> <sk var> <store> <own bucket> [ro]
   local ak="${!2:-}" sk="${!3:-}"
   if [ -z "$ak" ] && [ -z "$sk" ]; then echo "· $1: $2 not set, not checked"; return 0; fi
   [ -n "$ak" ] && [ -n "$sk" ] || { echo "✗ $2 and $3 go together" >&2; FAILS=$((FAILS + 1)); return 0; }
   DEDICATED=$((DEDICATED + 1))
-  check_identity "$1" "$ak" "$sk" "$4" "$5" 1
+  check_identity "$1" "$ak" "$sk" "$4" "$5" 1 "${6:-}"
 }
 add_pair "Loki" OA_LOKI_S3_ACCESS_KEY_ID OA_LOKI_S3_SECRET_ACCESS_KEY p "$LOGS"
 add_pair "backups (primary)" OA_BACKUP_S3_ACCESS_KEY_ID OA_BACKUP_S3_SECRET_ACCESS_KEY p "$BACKUPS"
 add_pair "backups (replica)" OA_BACKUP_REPLICA_S3_ACCESS_KEY_ID OA_BACKUP_REPLICA_S3_SECRET_ACCESS_KEY r "$BACKUPS-backup"
+add_pair "verifier, read-only (primary)" OA_BACKUP_VERIFY_S3_ACCESS_KEY_ID OA_BACKUP_VERIFY_S3_SECRET_ACCESS_KEY p "$BACKUPS" ro
+add_pair "verifier, read-only (replica)" OA_BACKUP_VERIFY_REPLICA_S3_ACCESS_KEY_ID OA_BACKUP_VERIFY_REPLICA_S3_SECRET_ACCESS_KEY r "$BACKUPS-backup" ro
 
 echo
 if [ "$DEDICATED" -eq 0 ]; then

@@ -80,4 +80,4 @@ Pour épingler par SHA, renseigner `git_commit` (40 hex) à côté de `git_ref` 
 6. **Renouveler ou retirer.** Passée son échéance, un écart est un délai manqué. Relire l'image et prolonger, ou le retirer quand un digest corrigé est épinglé.
 
 Barreau : écrit, exercé une fois (CVE-2026-123158 sur l'image kustomize-controller de Flux, repérée le 2026-11-10, écart consigné le 2026-11-15, expire le 2027-01-09, #455).
-**Aucun contrôle ne fait respecter `Expires:` pour l'instant** : une personne le lit à chaque release.
+`Expires:` est imposé depuis la 0.6.0 par `check-vex-expiry.sh` (chaque jour dans `repo-settings.yml`, un avertissement dans `task preflight` ; [`supply-chain.fr.md`](supply-chain.fr.md)) ; renouveler reste une personne qui relit l'image. Rung : maquette.

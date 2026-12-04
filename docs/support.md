@@ -80,4 +80,4 @@ To pin by SHA, set `git_commit` (40 hex) beside `git_ref` ([`supply-chain.md`](s
 6. **Renew or drop.** Past its expiry a waiver is a missed deadline. Re-read the image and extend, or drop it when a fixed digest is pinned.
 
 Rung: written, exercised once (CVE-2026-123158 on the Flux kustomize-controller image, noticed 2026-11-10, waiver recorded 2026-11-15, expires 2027-01-09, #455).
-**No check enforces `Expires:` yet**: today it is read by a person at each release.
+`Expires:` is enforced since 0.6.0 by `check-vex-expiry.sh` (daily in `repo-settings.yml`, a warning in `task preflight`; [`supply-chain.md`](supply-chain.md)); renewing is still a person re-reading the image. Rung: mocked.

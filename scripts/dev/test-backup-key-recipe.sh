@@ -95,4 +95,32 @@ OS_PROJECT_ID=0123abcd OVH_SINK_PROJECT_ID=0123abcd $R "$SB/ov.tfvars" audit-sin
 $R "$SB/ov.tfvars" audit-sink-secondary >/dev/null 2>&1; [ $? = 2 ] && ok "audit-sink-secondary without a second sink is a usage error" || bad "secondary accepted"
 { cat "$SB/t.tfvars"; printf '%s\n' 'audit_sink_placement = "other_provider"' 'audit_sink_endpoint = "https://s3.fr-par.scw.cloud"' 'audit_sink_region = "gra"'; } >"$SB/bad.tfvars"
 $R "$SB/bad.tfvars" audit-sink >/dev/null 2>&1; [ $? = 2 ] && ok "an incoherent sink choice is refused here too" || bad "incoherent sink accepted"
+# the verifier's read-only pairs (apps #148): read rights only, on the bucket of the pair they shadow, every other bucket closed
+for k in verify-primary verify-replica; do
+  out_v="$($R "$SB/t.tfvars" "$k" 2>&1)"; rc=$?
+  [ "$rc" = 0 ] && ok "$k exits 0" || bad "$k exit $rc: $out_v"
+  python3 -I - "$out_v" "$k" <<'PY' && ok "$k: GetObject and listing only, no write, no delete, no multipart" || bad "$k policy shape"
+import json, re, sys
+text, kind = sys.argv[1], sys.argv[2]
+blocks = re.findall(r"^\{.*?^\}", text, re.M | re.S)
+assert len(blocks) >= 2
+own_suffix = "-backups-dev" if kind == "verify-primary" else "-backups-dev-backup"
+n_own = 0
+for b in blocks:
+    d = json.loads(b)
+    pair = [s for s in d["Statement"] if s["Sid"].startswith("pair-")]
+    if not pair:
+        continue
+    n_own += 1
+    assert d["Id"].endswith(own_suffix), d["Id"]
+    acts = {a for s in pair for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"])}
+    assert acts == {"s3:GetObject", "s3:ListBucket", "s3:GetBucketLocation"}, acts
+assert n_own == 1
+PY
+  grep -q "check-backup-key-rights.sh needs write rights: do NOT" <<<"$out_v" && ! grep -q "^  S3_ENDPOINT=.*check-backup-key-rights.sh" <<<"$out_v" \
+    && ok "$k: the write-probing check is not suggested" || bad "$k suggests the write check"
+done
+grep -q "OA_BACKUP_VERIFY_S3_ACCESS_KEY_ID" <<<"$($R "$SB/t.tfvars" verify-primary 2>&1)" && grep -q "OA_BACKUP_VERIFY_REPLICA_S3_ACCESS_KEY_ID" <<<"$($R "$SB/t.tfvars" verify-replica 2>&1)" \
+  && ok "each verify kind names its own variables" || bad "verify variable names"
+out_vo="$($R "$SB/o.tfvars" verify-replica 2>&1)"; grep -q "OVH: no bucket policy" <<<"$out_vo" && ok "an OVH replica store: verify-replica gets the OVH note too" || bad "verify-replica on OVH"
 echo "$PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]

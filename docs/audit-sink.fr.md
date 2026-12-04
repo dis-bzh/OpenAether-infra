@@ -206,8 +206,8 @@ cluster-admin, l'attaquant même pour qui le puits existe, peut supprimer la rè
 plans de contrôle). L'alarme qui compte tourne donc **hors du cluster** : `audit-sink-check.sh` sur un minuteur de l'hôte opérateur ou bastion, toutes les
 10 minutes, avec une **paire de clés « guetteur » qui peut lister et lire les versions mais ne rien écrire**, détenue là seulement (jamais dans OpenBao,
 jamais la paire de l'expéditeur). `audit-sink-check.sh --no-decrypt` est ce mode (verrou, marqueurs de suppression,
-âge du plus récent objet par nœud face à `--max-age`, sans mot de passe ; testé sur maquette seulement : minuteur, notification et vrai store restent à faire). L'exécution hebdomadaire complète avec le mot de passe en séquestre reste à l'opérateur.
-Le canal de notification doit aussi être hors du cluster (un courriel ou un message de cet hôte) ; la sortie fermée du bastion doit autoriser l'hôte du puits et ce point d'arrivée.
+âge du plus récent objet par nœud face à `--max-age`, sans mot de passe ; testé sur maquette seulement). L'exécution hebdomadaire complète avec le mot de passe en séquestre reste à l'opérateur.
+`scripts/ops/audit-sink-watch.sh` l'enveloppe pour le minuteur (`scripts/ops/systemd/audit-sink-watch.{service,timer}`, toutes les 10 minutes) : il alerte au premier échec puis chaque heure tant que ça dure (webhook `OA_WATCH_ALERT_URL` ou commande `OA_WATCH_ALERT_CMD`), le dit une fois au retour au vert, et pingue `OA_WATCH_HEARTBEAT_URL` à chaque passage au vert ; ce doit être un service externe de type dead-man, pour qu'un hôte ou un minuteur mort soit aussi remarqué. Notification et heartbeat sortent de l'hôte, jamais du cluster ; la sortie fermée du bastion doit autoriser l'hôte du puits et ces points d'arrivée. **Non prouvé :** un vrai store, une vraie notification et un vrai service dead-man (lab Scaleway 0.6.0, 11.5 point 2) ; aujourd'hui, maquette seulement (`test-audit-sink-watch.sh`).
 
 **11.2 #393, en quatre couches.**
 
@@ -215,7 +215,7 @@ Le canal de notification doit aussi être hors du cluster (un courriel ou un mes
 |---|---|---|
 | Prévenir | un puits OVH seulement dans **son propre projet et utilisateur OVH** ; la recette sort en 2 sans `OVH_SINK_PROJECT_ID` | fait (attestation, pas un contrôle) |
 | Réduire | apparier un cluster avec un puits chez un fournisseur dont le S3 accepte les politiques de seau (Scaleway : NON VÉRIFIÉ ici), une politique refusant à la paire tout `Delete*`, le versionnement, le verrou, la rétention et tout autre seau ; les clusters OVH utilisent alors Scaleway, l'inverse du lab 23 | conception ; un lab doit montrer les refus |
-| Détecter | le guetteur de 11.1 sonne sur un marqueur de suppression courant et sur une rétention par défaut différente du tfvars (ce que la paire peut encore faire sur OVH) | contrôle existant (2b, verrou) ; ni planifié, ni hors cluster |
+| Détecter | le guetteur de 11.1 sonne sur un marqueur de suppression courant et sur une rétention par défaut différente du tfvars (ce que la paire peut encore faire sur OVH) | contrôle existant (2b, verrou) ; planifié et notifiant hors cluster par les unités ci-dessus, maquette seulement |
 | Dire | la paire OVH partagée avec d'autres seaux, ou sans projet propre, est documentée comme pouvant les lire et aveugler un lecteur | fait (section 4) |
 
 **11.3 Dépôt de garde, une ligne chacun.** Paire d'écriture : l'expéditeur, dans OpenBao `secret/audit/sink`. Paire guetteur : l'hôte opérateur seulement, liste et lecture.
