@@ -128,8 +128,10 @@ run "${ALL[@]}" --from replica
 chk "--from replica reads the -backup bucket on the replica endpoint with the replica store's keys" "grep -q 's3:https://s3.gra.io.cloud.ovh.net/s3-oa-zz-scaleway-backups-prod-backup/oa-test-prod-scaleway/openbao' '$TMP/stdout'"
 
 echo "=== missing inputs ==="
-new; run; chk "without inputs: exit 0 (a plan to read), the missing ones listed" "[ $RC = 0 ] && grep -q 'needs: --seal-key-file' '$TMP/stdout' && grep -q 'needs: --bao-token-file' '$TMP/stdout' && grep -q 'needs: --recovery-shares-dir' '$TMP/stdout'"
+new; run; chk "without inputs: exit 0 (a plan to read), the missing ones listed" "[ $RC = 0 ] && grep -q 'needs: --seal-key-file' '$TMP/stdout' && grep -q 'needs: --recovery-shares-dir' '$TMP/stdout'"
+chk "…but the FRESH cluster's token, which cannot exist yet, is named as made during the recovery, not missing (lab S F4)" "grep -q 'made during the recovery: --bao-token-file' '$TMP/stdout' && ! grep -q 'needs: --bao-token-file' '$TMP/stdout'"
 run --strict; chk "--strict turns them into an error" "[ $RC = 1 ]"
+run --seal-key-file "$SEAL" --restic-password-file "$RPW" --recovery-shares-dir "$SH" --strict; chk "--strict passes before the recovery without the token" "[ $RC = 0 ]"
 run "${ALL[@]}" --strict; chk "--strict passes when everything is in place" "[ $RC = 0 ]"
 sed -i 's/^deploy_flux = false/deploy_flux = true/' "$OA_ENVS_DIR/management-scaleway.tfvars"
 run "${ALL[@]}" --strict; chk "deploy_flux = true is a missing input of the cluster step (Flux would race the seal key)" "[ $RC = 1 ] && grep -q 'deploy_flux = false' '$TMP/stdout'"
@@ -305,6 +307,8 @@ chk "a read-back that fails once (a transient API error) is read again: the step
 
 echo "=== OpenBao standbys after the raft restore (apps #184) ==="
 dels() { sort "$FAKE_DR/state/pods-deleted.log" 2>/dev/null | tr '\n' ' '; }
+new; run --seal-key-file "$SEAL" --restic-password-file "$RPW" --recovery-shares-dir "$SH" --execute --confirm oa-test --only openbao
+chk "--execute still refuses the openbao step without the fresh cluster's token" "[ $RC != 0 ] && grep -q 'bao-token-file' '$TMP/stderr' '$TMP/stdout'"
 new; run "${ALL[@]}" --execute --confirm oa-test --only openbao
 chk "every pod is asked which node is active; openbao-1 and openbao-2 are still deleted once and the pod that follows is left alone" "[ $RC = 0 ] && [ \"\$(dels)\" = 'openbao-1 openbao-2 ' ] && [ \"\$(calls | grep -o 'exec openbao-[0-2] -- bao read -format=json sys/leader' | sort -u | wc -l)\" = 3 ]"
 new; FAKE_BAO_NOLEADER=openbao-0 run "${ALL[@]}" --execute --confirm oa-test --only openbao

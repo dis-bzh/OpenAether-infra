@@ -58,20 +58,20 @@ $R "$SB/t.tfvars" audit-sink >/dev/null 2>&1; [ $? = 2 ] && ok "audit-sink with 
 { cat "$SB/t.tfvars"; printf '%s\n' 'audit_sink_placement = "same_provider_other_region"' 'audit_sink_endpoint = "https://s3.nl-ams.scw.cloud"' 'audit_sink_region = "nl-ams"'; } >"$SB/s.tfvars"
 out_s="$($R "$SB/s.tfvars" audit-sink 2>&1)"; rc=$?
 [ "$rc" = 0 ] && ok "audit-sink recipe (same provider, other region) exits 0" || bad "audit-sink exit $rc: $out_s"
-python3 -I - "$out_s" <<'PY' && ok "audit-sink: the pair can list, get and put, and has NO delete right; the other buckets of the project are operator-only" || bad "audit-sink policy shape"
+python3 -I - "$out_s" <<'PY' && ok "audit-sink: the pair can list, get and put, and delete only restic's locks; the other buckets of the project are operator-only" || bad "audit-sink policy shape"
 import json, re, sys
 blocks = [json.loads(b) for b in re.findall(r"^\{.*?^\}", sys.argv[1], re.M | re.S)]
 own = [d for d in blocks if d["Id"].endswith("-audit-dev")]
 assert len(own) == 1, [d["Id"] for d in blocks]
 acts = {a for s in own[0]["Statement"] for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"])}
 assert {"s3:GetObject", "s3:PutObject", "s3:ListBucket"} <= acts, acts
-assert not any("Delete" in a and a != "s3:*" for a in acts if a != "s3:*"), acts
 pair = [s for s in own[0]["Statement"] if s["Sid"].startswith("pair-")]
-assert pair and not any("Delete" in a for s in pair for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"])), "the pair holds a delete right"
+dels = [(a, s["Resource"]) for s in pair for a in ([s["Action"]] if isinstance(s["Action"], str) else s["Action"]) if "Delete" in a]
+assert dels == [("s3:DeleteObject", own[0]["Id"][3:] + "/audit/*/locks/*")], dels   # lab S F2: restic's own locks, nothing else
 others = [d["Id"] for d in blocks if not d["Id"].endswith("-audit-dev")]
 assert any(i.endswith("-backups-dev") for i in others) and all(not [s for s in d["Statement"] if s["Sid"].startswith("pair-")] for d in blocks if d not in own), others
 PY
-grep -q "NO delete of any kind" <<<"$out_s" && grep -q "bucket $P-audit-dev" <<<"$out_s" && ok "audit-sink: says why there is no delete, and names the audit bucket" || bad "audit-sink text"
+grep -q "s3:DeleteObject ONLY on audit/\*/locks/\*" <<<"$out_s" && grep -q "bucket $P-audit-dev" <<<"$out_s" && ok "audit-sink: says why there is no delete, and names the audit bucket" || bad "audit-sink text"
 { cat "$SB/t.tfvars"; printf '%s\n' 'audit_sink_placement = "other_provider"' 'audit_sink_endpoint = "https://s3.gra.io.cloud.ovh.net"' 'audit_sink_region = "gra"'; } >"$SB/ov.tfvars"
 # infra #393: an OVH key pair reaches every bucket of its project, so the recipe will not call it dedicated until the operator names the sink's own project
 out_ov0="$($R "$SB/ov.tfvars" audit-sink 2>&1)"; rc_ov0=$?
