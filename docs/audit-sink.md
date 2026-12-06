@@ -72,8 +72,9 @@ audit-sink-check (Deployment) lists the prefix every 5 minutes --> oa_audit_sink
   shipper keeps no local copy and no local cursor that outlives the pod: on start it reads the last `oa-pos` back from the sink
   (up to 8 days of repositories), so **the sink is the cursor**. A chunk is therefore never skipped because a pod restarted, and
   re-sent at most once (a snapshot written whose acknowledgement was lost is a duplicate range, which the verifier accepts and counts).
-- **No lock file.** `--no-lock` on every write: restic would otherwise write and then delete lock objects, and the pair would need
-  `DeleteObject`. With it the pair needs no delete right at all.
+- **Lock files: the one delete.** `restic backup` takes and removes a lock object on every write, `--no-lock` or not (the 0.6.0 lab, F2),
+  so the pair needs `DeleteObject`, granted on `<prefix>/*/locks/*` only where the store takes bucket policies (Scaleway; OVH cannot
+  restrict it, section 4). Each cycle leaves a delete marker there, which `audit-sink-check.sh` leaves out; a marker anywhere else is raised.
 - **Object lock and retention.** The bucket is created with object lock and a default retention (`audit_sink_lock_mode`,
   `audit_sink_retention_days`, default 365 days), versioning on, read back from the store by `oa_protect_bucket`. A refusal by the
   provider is a hard error for this bucket, not a warning: class A.

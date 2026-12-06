@@ -14,7 +14,8 @@
 # loki     observability/loki-s3 -> s3-<project>-<provider>-logs-<env>
 # audit-sink            audit/sink           -> s3-<project>-<provider>-audit-<env> on the first audit sink's store (infra #318, docs/audit-sink.md)
 # audit-sink-secondary  audit/sink-secondary -> the same name on the second sink's store (audit_sink_placement = both)
-#                       The sink pair gets NO delete right at all (restic runs with --no-lock; the bucket is object-locked).
+#                       The sink pair may delete only restic's own lock objects (<prefix>/*/locks/*): `restic backup` takes a lock
+#                       even with --no-lock (lab S, F2); the bucket is object-locked and the watcher ignores only those markers.
 # Policy shapes: Scaleway (bucket policy version 2023-04-17, principal {"SCW": "application_id:<id>"}) is the measured one;
 # Outscale uses an AWS-style principal and is an expectation (the store refused dedicated keys in lab 15B, infra #377); OVH's
 # S3 API has no bucket policy, so only the rights are printed and the user's policy goes through the OVH API (not verified).
@@ -85,9 +86,9 @@ case "$KIND" in
     echo "  withheld: s3:PutObject, s3:DeleteObject, s3:DeleteObjectVersion, multipart, versioning, lifecycle, object-lock and retention changes, bucket deletion, every other bucket" ;;
   audit-sink*)
     OBJ_ACTIONS='["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]'
-    echo "  objects: s3:GetObject, s3:PutObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts   (NO delete of any kind: the shipper writes with"
-    echo "           restic --no-lock, so it never deletes a lock object, and the bucket is object-locked: docs/audit-sink.md, section 4)"
-    echo "  withheld: s3:DeleteObject, s3:DeleteObjectVersion, versioning, lifecycle, object-lock and retention changes, bucket deletion, every other bucket" ;;
+    echo "  objects: s3:GetObject, s3:PutObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts; s3:DeleteObject ONLY on ${AS_PREFIX}/*/locks/*"
+    echo "           (restic backup takes and removes its own lock even with --no-lock; the bucket is object-locked: docs/audit-sink.md, section 4)"
+    echo "  withheld: s3:DeleteObject outside the locks, s3:DeleteObjectVersion, versioning, lifecycle, object-lock and retention changes, bucket deletion, every other bucket" ;;
   *)
     echo "  objects: s3:GetObject, s3:PutObject (with the AES256 server-side-encryption request), s3:DeleteObject,"
     echo "           s3:AbortMultipartUpload, s3:ListMultipartUploadParts"
@@ -103,13 +104,16 @@ if [ "$STORE_PROVIDER" != ovh ]; then
   echo
   echo "## Bucket policy of ${OWN} (apply with the operator's keys: aws s3api put-bucket-policy --bucket ${OWN} --policy file://policy.json)"
   BACT='["s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketMultipartUploads"]'; [ "$RO" = 0 ] || BACT='["s3:ListBucket", "s3:GetBucketLocation"]'
-  jq -n --arg b "$OWN" --argjson bact "$BACT" --argjson objact "$OBJ_ACTIONS" --argjson pp "$(principal "$PAIR")" --argjson op "$(opprincipal "$OPER")" '{
+  LOCKS=""; case "$KIND" in audit-sink*) LOCKS="$AS_PREFIX" ;; esac   # the sink pair also removes restic's own locks, nothing else
+  jq -n --arg b "$OWN" --argjson bact "$BACT" --argjson objact "$OBJ_ACTIONS" --argjson pp "$(principal "$PAIR")" --argjson op "$(opprincipal "$OPER")" --arg locks "$LOCKS" '{
     Version: "2023-04-17", Id: ("oa-" + $b),
-    Statement: [
+    Statement: ([
       {Sid: "operator", Effect: "Allow", Principal: $op, Action: "s3:*", Resource: [$b, ($b + "/*")]},
       {Sid: "pair-bucket", Effect: "Allow", Principal: $pp, Action: $bact, Resource: $b},
       {Sid: "pair-objects", Effect: "Allow", Principal: $pp,
-       Action: $objact, Resource: ($b + "/*")}]}'
+       Action: $objact, Resource: ($b + "/*")}]
+      + (if $locks == "" then [] else [{Sid: "pair-restic-locks", Effect: "Allow", Principal: $pp,
+       Action: ["s3:DeleteObject"], Resource: ($b + "/" + $locks + "/*/locks/*")}] end))}'
   for b in "${OTHERS[@]}"; do
     echo
     echo "## Operator-only policy of ${b} (the pair must not open it; a bucket WITHOUT a policy is open to the pair on Scaleway)"

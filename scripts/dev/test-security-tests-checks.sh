@@ -76,6 +76,7 @@ case "$*" in
   *"get helmrelease istiod"*"-o name"*) [ "${STUB_MESH:-}" = absent ] && { echo 'error: the server doesn'"'"'t have a resource type "helmrelease"' >&2; exit 1; }; echo helmrelease/istiod; exit 0 ;;
   *"get gateways.gateway.networking.k8s.io"*) [ "${STUB_MESH:-}" = absent ] && { echo 'error: the server doesn'"'"'t have a resource type "gateways"' >&2; exit 1; }; exit 0 ;;
   *"get secret"*) exit 1 ;;
+  "get pods -A -o json") [ -n "${STUB_PODS+x}" ] && printf '%s' "$STUB_PODS"; exit 0 ;;
   "get clusterrolebinding -o json"*) [ -n "${STUB_CRB+x}" ] && printf '%s' "$STUB_CRB"; exit 0 ;;
 esac
 exit 0
@@ -272,6 +273,15 @@ STUB_MESH=present run
 for n in 2.1 2.3; do verdict "$n" "❌" && ok "$n still FAILS on a cluster with a mesh and no policy" || bad "$n with a mesh: $(line $n)"; done
 STUB_MESH=error run
 for n in 2.1 2.3; do verdict "$n" "❌" && ok "$n is judged (fails) when the API cannot be asked: an error is not 'absent'" || bad "$n on API error: $(line $n)"; done
+
+echo "=== 5.4 added capabilities: the audit-sink shipper is exempted by name for DAC_READ_SEARCH only ==="
+pod() { printf '{"metadata":{"namespace":"%s","name":"%s"},"spec":{"containers":[{"securityContext":{"capabilities":{"add":%s}}}]}}' "$1" "$2" "$3"; }
+STUB_PODS="{\"items\":[$(pod services-observability-audit audit-sink-shipper-x7k2p '["DAC_READ_SEARCH"]')]}" run
+verdict "5.4" "✅" && ok "the shipper with DAC_READ_SEARCH alone passes (lab S F1)" || bad "shipper: $(line 5.4)"
+STUB_PODS="{\"items\":[$(pod services-observability-audit audit-sink-shipper-x7k2p '["DAC_READ_SEARCH","SYS_ADMIN"]')]}" run
+verdict "5.4" "❌" && ok "…but any other capability on it FAILS" || bad "shipper + SYS_ADMIN: $(line 5.4)"
+STUB_PODS="{\"items\":[$(pod apps my-app '["DAC_READ_SEARCH"]')]}" run
+verdict "5.4" "❌" && ok "…and the same capability on another pod FAILS" || bad "other pod: $(line 5.4)"
 
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$PASS" -gt 0 ] && [ "$FAIL" -eq 0 ]

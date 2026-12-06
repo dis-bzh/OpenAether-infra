@@ -30,7 +30,7 @@ the `AuditSink*` rules. The operator follows [`incident-response.md`](incident-r
 | 1 | Register entry opened (section 10 fields) | within 5 min of T0 |
 | 2 | Backups protected first (section 5): the leaked pair replaced with `task rotate-secret`, the store checked afterwards | within 30 min; every command works as written, or the page is corrected |
 | 3 | Evidence kept (section 4) before any node is replaced | the listed files exist with their hashes |
-| 4 | The attacker's actions rebuilt **from the audit sink alone**, the in-cluster audit being gone (`audit-sink-check.sh`, [`audit-sink.md`](audit-sink.md) 11.5 item 4) | the deleted object and the rule deletion appear in the restored audit lines |
+| 4 | The attacker's actions rebuilt **from the audit sink alone**, the in-cluster audit being gone (`audit-sink-check.sh`, [`audit-sink.md`](audit-sink.md) 11.5 item 4) | the rule deletion appears in the restored audit lines; the object deleted from outside the cluster is an S3 call, never a Kubernetes audit event, so it is read from the store's versions (its delete marker), not from the sink |
 | 5 | The off-cluster watcher raised on the cut of the sink and on the delete marker | within 15 min, with no in-cluster rule |
 | 6 | Rotation table (section 7) run for the keys concerned; `cluster-verify` and `cluster-security` green afterwards | rc 0, and 31 of 36 or better |
 | 7 | Restore point chosen and written with its reason; cause and the change that closes it | in the row |

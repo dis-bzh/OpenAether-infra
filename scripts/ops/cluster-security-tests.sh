@@ -670,6 +670,8 @@ SKIP_NS=('kube-system', 'longhorn-system', 'local-path-storage', 'capi-system', 
 # ztunnel is Istio ambient's node proxy: NET_ADMIN/SYS_ADMIN/NET_RAW is what
 # it is for. It was the only real hit once the commas went in.
 SKIP_PATTERNS=('cilium', 'istio-cni', 'ztunnel', 'longhorn', 'csi-', 'instance-manager', 'engine-image', 'node-exporter', 'alloy')
+# The audit-sink shipper reads the apiserver's 0600 audit file: DAC_READ_SEARCH and nothing else, exempted by name as Kyverno does.
+ALLOWED={'audit-sink-shipper-': {'DAC_READ_SEARCH'}}
 caps=0
 for p in pods:
   ns=p.get('metadata',{}).get('namespace','')
@@ -680,7 +682,7 @@ for p in pods:
     continue
   for c in p.get('spec',{}).get('containers',[]) + p.get('spec',{}).get('initContainers',[]):
     adds=c.get('securityContext',{}).get('capabilities',{}).get('add',[])
-    if adds:
+    if adds and not any(name.startswith(pre) and set(adds) <= ok for pre, ok in ALLOWED.items()):
       caps+=1
 print(caps)
 " 2>/dev/null || echo "0")

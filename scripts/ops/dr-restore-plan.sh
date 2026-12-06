@@ -156,7 +156,8 @@ needs_generation() {
 }
 needs_openbao() {
   missing_file --restic-password-file "$RPW" "the escrowed restic password"
-  missing_file --bao-token-file "$BAOTOK" "a break-glass root token of the FRESH cluster (a quorum of share holders)"
+  # The token belongs to the FRESH cluster, so it cannot exist before the recovery: only --execute needs it (lab S F4).
+  [ "$EXECUTE" = 0 ] || missing_file --bao-token-file "$BAOTOK" "a break-glass root token of the FRESH cluster (a quorum of share holders)"
   command -v restic >/dev/null 2>&1 || echo "restic on PATH"
   s3_creds_missing
 }
@@ -208,6 +209,7 @@ show_generation() {
   say "  check: the ConfigMap exists and names a suffix; the Clusters take it when cnpg is resumed (step dbs waits for it)"
 }
 show_openbao() {
+  [ "$EXECUTE" = 1 ] || [ -s "$BAOTOK" ] || say "  ~ made during the recovery: --bao-token-file, a root token of the FRESH cluster minted from a quorum of share holders"
   say "  \$ restic -r $(repo openbao) restore latest --host openbao --target $WORK/openbao      # password from --restic-password-file"
   say "  \$ kubectl -n foundation-vault exec -i openbao-0 -- sh -c 'read token; … bao operator raft snapshot restore -force /tmp/dr.snap'   # token and snapshot on stdin"
   say "  check: bao status says initialised and unsealed; openbao-1 and openbao-2 are deleted once; then ${OA_DR_STABLE_ROUNDS:-5} surveys in a row (one per ${OA_DR_POLL:-10} s) must find all three pods unsealed and naming the active node (bao read sys/leader), the same one each time. A pod that stays sealed or without an active node is restarted once, one at a time and only while the two others are unsealed and one names the active node; a second time is a stop with the command"

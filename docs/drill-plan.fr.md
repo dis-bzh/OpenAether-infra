@@ -30,7 +30,7 @@ il liste et supprime un objet témoin du seau de sauvegarde du lab (jamais de vr
 | 1 | Entrée de registre ouverte (champs de la section 10) | dans les 5 min de T0 |
 | 2 | Sauvegardes protégées d'abord (section 5) : la paire fuitée remplacée par `task rotate-secret`, le magasin vérifié après | dans les 30 min ; chaque commande marche telle qu'écrite, ou la page est corrigée |
 | 3 | Preuves conservées (section 4) avant de remplacer un nœud | les fichiers listés existent, avec leurs empreintes |
-| 4 | Les actions de l'attaquant reconstituées **depuis le puits d'audit seul**, l'audit du cluster ayant disparu (`audit-sink-check.sh`, [`audit-sink.fr.md`](audit-sink.fr.md) 11.5 point 4) | l'objet supprimé et la suppression des règles apparaissent dans les lignes d'audit restaurées |
+| 4 | Les actions de l'attaquant reconstituées **depuis le puits d'audit seul**, l'audit du cluster ayant disparu (`audit-sink-check.sh`, [`audit-sink.fr.md`](audit-sink.fr.md) 11.5 point 4) | la suppression des règles apparaît dans les lignes d'audit restaurées ; l'objet supprimé depuis l'extérieur du cluster est un appel S3, jamais un événement d'audit Kubernetes : il se lit dans les versions du store (son marqueur de suppression), pas dans le puits |
 | 5 | Le guetteur hors cluster a sonné sur la coupure du puits et sur le marqueur de suppression | en moins de 15 min, sans règle dans le cluster |
 | 6 | Table de rotation (section 7) jouée pour les clés concernées ; `cluster-verify` et `cluster-security` verts après | rc 0, et 31 sur 36 ou mieux |
 | 7 | Point de restauration choisi et écrit avec sa raison ; cause et changement qui la ferme | dans la ligne |

@@ -74,8 +74,10 @@ audit-sink-check (Deployment) liste le préfixe toutes les 5 minutes --> oa_audi
   copie locale ni curseur local qui survive au pod : au démarrage il relit le dernier `oa-pos` depuis le puits (jusqu'à 8 jours de
   dépôts), donc **le puits est le curseur**. Un morceau n'est jamais sauté parce qu'un pod a redémarré, et renvoyé au plus une fois (un
   snapshot écrit dont l'acquittement s'est perdu est une plage en double, que le vérificateur accepte et compte).
-- **Pas de fichier de verrou.** `--no-lock` à chaque écriture : sinon restic écrit puis supprime des objets de verrou et la paire aurait
-  besoin de `DeleteObject`. Avec lui, la paire n'a aucun droit de suppression.
+- **Fichiers de verrou : la seule suppression.** `restic backup` prend puis retire un objet de verrou à chaque écriture, `--no-lock` ou non
+  (lab 0.6.0, F2) : la paire a donc besoin de `DeleteObject`, accordé sur `<prefix>/*/locks/*` seulement là où le store accepte les bucket
+  policies (Scaleway ; OVH ne peut pas le restreindre, section 4). Chaque cycle y laisse un marqueur de suppression, que `audit-sink-check.sh`
+  ignore ; un marqueur ailleurs est signalé.
 - **Verrou d'objet et rétention.** Le bucket est créé avec le verrou d'objet et une rétention par défaut (`audit_sink_lock_mode`,
   `audit_sink_retention_days`, 365 jours par défaut), versionnement actif, relu depuis le magasin par `oa_protect_bucket`. Un refus du
   fournisseur est une erreur dure pour ce bucket, pas un avertissement : classe A.

@@ -129,6 +129,16 @@ reset; chunk cp-1 "$TODAY" 101 0 300; : >"$FAKE_S3/refuse/list-object-versions";
 OUT="$(check)"; RC=$?
 is "versions that cannot be listed are not read as 'no marker': exit 1" 1 "$RC"
 grep -q "cannot list the object versions" <<<"$OUT" && ! grep -q "no delete marker is the current" <<<"$OUT" && ok "said, and no all-clear" || bad "$OUT"
+# restic deletes its own lock after each backup (lab F2): those markers are expected, every other one still counts.
+reset; chunk cp-1 "$TODAY" 101 0 300; marker "audit/cp-1/$TODAY/locks/dd44" true; marker "audit/cp-1/$TODAY/locks/ee55" true
+OUT="$(check)"; RC=$?
+is "markers under the repository's locks/ only: exit 0" 0 "$RC"
+OUT="$(check --no-decrypt)"
+grep -q "restic's locks/ left out" <<<"$OUT" && ok "the watcher says it left them out" || bad "$OUT"
+reset; chunk cp-1 "$TODAY" 101 0 300; marker "audit/cp-1/$TODAY/locks/dd44" true; marker "audit/cp-1/$TODAY/locksx" true; marker "audit/cp-1/$TODAY/index/ff66" true
+OUT="$(check)"; RC=$?
+is "a lock marker beside markers elsewhere: exit 1" 1 "$RC"
+grep -q "2 delete marker(s) are the current version" <<<"$OUT" && ok "only the two outside locks/ are counted" || bad "$OUT"
 # Cost: only the --days window is listed, as for every other check (the whole prefix grows for the whole retention). The boundary is one day.
 YDAY="$(date -u -d '-1 day' +%F)"
 reset; chunk cp-1 "$TODAY" 101 0 300; marker "audit/cp-1/$YDAY/snapshots/bb22" true

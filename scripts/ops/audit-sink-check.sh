@@ -11,6 +11,8 @@
 #   2b. MARKERS    no delete marker is the current version of an object of a repository in the window: a key that can write one (OVH cannot
 #                  withhold the right, infra #393) makes the repository look emptied to a reader that does not list versions, and the
 #                  lock does not stop it. Only the window is listed (a marker on an older day is not looked at), as for every other check.
+#                  Markers under a repository's locks/ are left out: restic deletes its own lock after every backup, so the shipper's pair
+#                  needs delete and every cycle leaves one there.
 #   3. READABLE    the newest chunks (--sample, default 3) are decrypted with the password and every line must be a JSON audit Event.
 #
 # Usage: audit-sink-check.sh <cluster.tfvars> [--sink primary|secondary] [--days N] [--sample N] [--no-decrypt [--max-age SECONDS]]
@@ -169,7 +171,8 @@ if vlist "$AS_PREFIX/" --delimiter /; then
   for node in $MNODES; do
     for day in $WANT_DAYS; do
       vlist "$AS_PREFIX/$node/$day/" || break 2
-      jq -c '.DeleteMarkers[]? | select(.IsLatest)' "$SCRATCH/v" >>"$SCRATCH/marks"   # only the current markers are kept
+      # restic removes its own lock files after each backup, so markers under the repository's locks/ are expected (F2 of the 0.6.0 lab)
+      jq -c --arg l "$AS_PREFIX/$node/$day/locks/" '.DeleteMarkers[]? | select(.IsLatest) | select(.Key | startswith($l) | not)' "$SCRATCH/v" >>"$SCRATCH/marks"
     done
   done
 fi
@@ -178,7 +181,7 @@ elif [ -z "$MNODES" ]; then echo "  ~ no node, so no delete marker to look for"
 else
   MARKS="$(jq -s '.' "$SCRATCH/marks")"
   case "$(jq 'length' <<<"$MARKS")" in
-    0) ok "no delete marker is the current version of an object under ${AS_PREFIX}/ in the window" ;;
+    0) ok "no delete marker is the current version of an object under ${AS_PREFIX}/ in the window (restic's locks/ left out)" ;;
     *) bad "$(jq 'length' <<<"$MARKS") delete marker(s) are the current version of an object under ${AS_PREFIX}/ in the window (newest: $(jq -r 'sort_by(.LastModified) | last | "\(.Key) at \(.LastModified)"' <<<"$MARKS")): a reader that does not list versions sees the repository emptied (infra #393)" ;;
   esac
 fi
