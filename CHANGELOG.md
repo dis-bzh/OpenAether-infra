@@ -36,8 +36,8 @@ in git. 0.1.0 is the first entry describing something proven.
 - **Not proven:** #393 (no dedicated OVH project in the lab: plain delete and lock change accepted with the OVH sink pair), a real notification and dead-man service, a Grafana sign-in through Zitadel after D1, 24 h without a gap, the read-only pair of the watcher, `verify-replica` on OVH (#379).
 
 ### Changed
-- **OpenTofu 1.13.9 → 1.13.11** in the CI jobs, the real-cloud regression workflow and `scripts/setup.sh` (Cléa #91, probed green, 8 days old, mocked rung). Left out: talos v1.14.7 and cilium 1.20.5 (probe failed), plumber v0.7.x (deferred, #478).
 
+- **OpenTofu 1.13.9 → 1.13.11** in the CI jobs, the real-cloud regression workflow and `scripts/setup.sh` (Cléa #91, probed green, 8 days old, mocked rung). Left out: talos v1.14.7 and cilium 1.20.5 (probe failed), plumber v0.7.x (deferred, #478).
 - **kubernetes v1.37.2 → v1.37.3** (Cléa #91, probed green in a bare container, released 2026-11-25): the default `kubernetes_version` of `cluster` and `opentofu-local` and the kubectl pin in `scripts/setup.sh`. Same minor, so the Talos pair guard is unchanged; `task test` passes. Rung: mocked: no cluster was moved to v1.37.3, an existing one moves through `task cluster-upgrade`. Left out of this cycle: plumber (deferred, #478), cilium (probe failed), others not probed.
 - **commitizen 4.19.3 → 4.20.1** (Cléa #91, probed green in a bare container, released 2026-11-24): the CI `pip install` pin; `cz check` passes on 4.20.1 over the last 15 commits of main. Rung: mocked. Left out of this cycle: plumber (deferred, #478), cilium (probe failed); the OpenAether-apps pins are not covered by this routine.
 
