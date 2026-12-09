@@ -51,7 +51,7 @@ KUBECTL_VERSION="1.37.3"
 # renovate: datasource=github-tags depName=aws/aws-cli
 AWSCLI_VERSION="2.39.4"
 # renovate: datasource=pypi depName=checkov
-CHECKOV_VERSION="3.4.3"
+CHECKOV_VERSION="3.4.14"
 # renovate: datasource=pypi depName=yamllint
 YAMLLINT_VERSION="1.38.0"
 # renovate: datasource=pypi depName=pre-commit
