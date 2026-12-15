@@ -37,6 +37,7 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ### Changed
 
+- **flux-schema 0.18.0 → 0.18.1** in CI and `scripts/setup.sh` (Cléa #91, probed green, 8 days old, mocked rung). Left out: talos v1.14.7, cilium 1.20.5 and shellcheck v0.12.0 (probe failed), plumber v0.7.x (deferred, #478).
 - **task 3.54.0 → 3.55.0** in `scripts/internal/install-task.sh` (Cléa #91, probed green, 9 days old, mocked rung). Left out: talos v1.14.7 and cilium 1.20.5 (probe failed), plumber v0.7.x (deferred, #478).
 - **checkov 3.4.3 → 3.4.14** in CI and `scripts/setup.sh` (Cléa #91, probed green, 8 days old, mocked rung). Left out: talos v1.14.7 and cilium 1.20.5 (probe failed), plumber v0.7.x (deferred, #478).
 - **OpenTofu 1.13.9 → 1.13.11** in the CI jobs, the real-cloud regression workflow and `scripts/setup.sh` (Cléa #91, probed green, 8 days old, mocked rung). Left out: talos v1.14.7 and cilium 1.20.5 (probe failed), plumber v0.7.x (deferred, #478).
