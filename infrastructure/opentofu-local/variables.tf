@@ -24,7 +24,7 @@ variable "talos_version" {
 variable "kubernetes_version" {
   type = string
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
-  default = "v1.37.3"
+  default = "v1.37.4"
 }
 
 variable "talos_bootstrap" {
