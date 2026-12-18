@@ -32,11 +32,34 @@ locals {
   # short-circuits that branch — a hand-run `tofu apply` here would fail.
   # Same family as the phantom directory in render-bootstrap-manifests.sh.
   manifests_dir = "${path.module}/../opentofu/cluster/bootstrap-manifests"
-  cilium_manifest = var.cilium_manifest != null ? var.cilium_manifest : (
+  cilium_manifest_raw = var.cilium_manifest != null ? var.cilium_manifest : (
     fileexists("${local.manifests_dir}/cilium-local.yaml")
     ? file("${local.manifests_dir}/cilium-local.yaml")
     : file("${local.manifests_dir}/cilium.yaml")
   )
+
+  # The machine config reaches the container as ONE env string (USERDATA, base64), and the
+  # kernel refuses any single string over 128 KiB at exec: the helm output, indented under
+  # inlineManifests, overshot it (131452 B) and failed every weekly lane (#523). Re-encoded
+  # as one-line JSON per document, comments and indentation drop out (about 30 % smaller,
+  # same objects; JSON is valid YAML). yamldecode reads 0400 as decimal 400 where Kubernetes
+  # reads 256, hence the rewrite of the file modes, and the guard below for any other octal.
+  cilium_manifest_modes = replace(replace(replace(local.cilium_manifest_raw,
+    "defaultMode: 0400", "defaultMode: 256"),
+    "defaultMode: 0444", "defaultMode: 292"),
+  "defaultMode: 0644", "defaultMode: 420")
+  cilium_manifest_octal_left = regexall("(?m)^\\s*[A-Za-z]+: 0[0-7]+\\s*$", local.cilium_manifest_modes)
+  cilium_manifest = join("\n---\n", [
+    for d in split("\n---\n", "\n${local.cilium_manifest_modes}\n") : jsonencode(yamldecode(d))
+    if length(regexall("(?m)^\\s*[^#\\s]", d)) > 0
+  ])
+}
+
+check "cilium_manifest_octal" {
+  assert {
+    condition     = length(local.cilium_manifest_octal_left) == 0
+    error_message = "cilium manifest holds an octal integer yamldecode would read as decimal: ${join(", ", local.cilium_manifest_octal_left)}. Add it to cilium_manifest_modes."
+  }
 }
 
 # ==============================================================================

@@ -66,6 +66,13 @@ resource "terraform_data" "network" {
 resource "terraform_data" "control_plane" {
   count = var.control_plane_count
 
+  lifecycle {
+    precondition {
+      condition     = length(var.control_plane_configs) <= count.index || length(base64encode(var.control_plane_configs[count.index])) <= 131000
+      error_message = "The base64 machine config exceeds the 128 KiB limit of one environment string (USERDATA): shrink the inline manifests."
+    }
+  }
+
   triggers_replace = [
     local.cp_names[count.index],
     local.talos_image,
@@ -76,7 +83,8 @@ resource "terraform_data" "control_plane" {
   ]
 
   # USERDATA injected via the provisioner environment, passed through to the
-  # container with `--env USERDATA` (avoids ARG_MAX / --env-file line limits).
+  # container with `--env USERDATA`. One env string may not exceed 131071 B (MAX_ARG_STRLEN)
+  # or exec fails with "argument list too long": the precondition says so before that does.
   provisioner "local-exec" {
     environment = {
       USERDATA = length(var.control_plane_configs) > count.index ? base64encode(var.control_plane_configs[count.index]) : ""
@@ -159,6 +167,13 @@ resource "terraform_data" "control_plane" {
 
 resource "terraform_data" "worker" {
   count = var.worker_count
+
+  lifecycle {
+    precondition {
+      condition     = length(var.worker_configs) <= count.index || length(base64encode(var.worker_configs[count.index])) <= 131000
+      error_message = "The base64 machine config exceeds the 128 KiB limit of one environment string (USERDATA): shrink the inline manifests."
+    }
+  }
 
   triggers_replace = [
     local.worker_names[count.index],
