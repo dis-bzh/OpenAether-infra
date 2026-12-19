@@ -37,6 +37,7 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ### Changed
 
+- **Talos 1.14.4 -> 1.14.8** (Cléa #91): `talos_version` default in the cluster and local roots; `talos-image/images.lock` records the four amd64 Factory images at v1.14.8. A running cluster moves one node at a time (`task cluster-roll`).
 - **kubernetes v1.37.3 → v1.37.4** (Cléa #91, probed green in a bare container, 8 days old, mocked rung). Left out: talos v1.14.7, cilium 1.20.5 and shellcheck v0.12.0 (probe failed), plumber v0.7.x (deferred, #478).
 - **flux-schema 0.18.0 → 0.18.1** in CI and `scripts/setup.sh` (Cléa #91, probed green, 8 days old, mocked rung). Left out: talos v1.14.7, cilium 1.20.5 and shellcheck v0.12.0 (probe failed), plumber v0.7.x (deferred, #478).
 - **task 3.54.0 → 3.55.0** in `scripts/internal/install-task.sh` (Cléa #91, probed green, 9 days old, mocked rung). Left out: talos v1.14.7 and cilium 1.20.5 (probe failed), plumber v0.7.x (deferred, #478).
