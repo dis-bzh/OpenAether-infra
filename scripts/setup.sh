@@ -35,14 +35,14 @@ fi
 # renovate: datasource=github-releases depName=opentofu/opentofu extractVersion=^v(?<version>.*)$
 TOFU_VERSION="1.13.11"
 # renovate: datasource=github-releases depName=fluxcd/flux2 extractVersion=^v(?<version>.*)$
-FLUX_VERSION="2.10.1"
+FLUX_VERSION="2.10.2"
 # The flux-schema plugin `task lint`'s check-flux-schema.sh needs (#114). Same
 # pin as ci.yml's lint job, installed through `flux plugin install`, which
 # does its own checksum verification (fluxcd/flux2 RFC 0013).
 # renovate: datasource=github-releases depName=fluxcd/flux-schema extractVersion=^v(?<version>.*)$
 FLUX_SCHEMA_VERSION="0.18.1"
 # renovate: datasource=github-releases depName=helm/helm extractVersion=^v(?<version>.*)$
-HELM_VERSION="4.3.2"
+HELM_VERSION="4.3.3"
 # Five more, pinned so Cléa compares a version instead of "whatever is newest today".
 # kubectl and aws-cli install from a named URL; the three Python tools via pip.
 # CHECKOV_VERSION and YAMLLINT_VERSION MUST equal their pip pins in ci.yml (check-version-drift.sh).
