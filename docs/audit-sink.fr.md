@@ -95,6 +95,7 @@ audit-sink-check (Deployment) liste le préfixe toutes les 5 minutes --> oa_audi
   Droits : lister, lire, écrire, envoi multipart seulement. **Retirés :** toute suppression, `DeleteObjectVersion`, versionnement, cycle de
   vie, changements de verrou et de rétention, suppression du bucket, tout autre bucket. Sans paire dédiée, le seed retombe sur les clés de
   l'opérateur et le dit clairement.
+  **Exception, puits OVH d'un cluster OVH :** avec la paire dédiée définie, `ensure-buckets.sh` crée le bucket du puits avec cette paire (le projet OVH propre du puits), pas avec les clés du cluster ; la paire doit donc pouvoir créer un bucket et poser le verrou d'objet, ce qu'OVH ne peut de toute façon pas retirer (point suivant).
 - **OVH n'a pas de politique de bucket par son API S3** : la paire d'un utilisateur OVH ne peut pas être limitée à un bucket, donc chez OVH
   la paire « dédiée » atteint encore les autres buckets de ce projet OVH. Isolez-la en donnant au puits son propre projet/utilisateur OVH,
   et lisez les droits dans l'API OVH (non vérifié). La recette l'imprime, et pour un puits OVH elle sort en code 2 tant que `OVH_SINK_PROJECT_ID` ne nomme pas ce projet (une attestation : elle ne peut pas le vérifier) ; `audit-sink-check.sh` échoue sur un marqueur de suppression qui est la version courante d'un objet sous le préfixe, sur la fenêtre `--days` comme ses autres contrôles (un marqueur sur un jour plus ancien n'est pas regardé) (infra #393).

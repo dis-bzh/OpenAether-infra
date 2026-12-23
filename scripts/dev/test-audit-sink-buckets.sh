@@ -76,4 +76,28 @@ is "completes" 0 "$RC"
 # the fake has one namespace for buckets, so the second endpoint finds the bucket the first made: what is proved is that both were asked
 grep -q "^head-bucket $AUD $OVH\$" "$FAKE_S3/endpoints.log" && grep -q "^head-bucket $AUD $SCW2\$" "$FAKE_S3/endpoints.log" && ok "both endpoints were asked for the bucket" || bad "endpoints: $(grep "$AUD" "$FAKE_S3/endpoints.log" | sort -u | head)"
 grep -q "^put-object-lock-configuration $AUD $SCW2\$" "$FAKE_S3/endpoints.log" && ok "and the lock was set and read back on the second one too" || bad "no lock call on the second endpoint"
+echo "--- an OVH sink in its own OVH project (infra #393): its own pair creates the bucket, the cluster's keys never do ---"
+mkovh() { # [extra tfvars lines...]: an OVH cluster
+  sed -E 's#^environment[[:space:]].*#environment = "dev"#; s#^cluster_name.*#cluster_name = "example"#' \
+    infrastructure/opentofu/cluster/envs/management-ovh.tfvars.example >"$SB/t.tfvars"
+  printf '%s\n' "$@" >>"$SB/t.tfvars"
+}
+runovh() { env -i HOME="$HOME" FAKE_S3="$FAKE_S3" PATH="$SB:$PATH" OVH_AWS_ACCESS_KEY_ID=CLKEY OVH_AWS_SECRET_ACCESS_KEY=CLSECRET \
+  OVH_BACKUP_AWS_ACCESS_KEY_ID=OVHKEY OVH_BACKUP_AWS_SECRET_ACCESS_KEY=OVHSECRET SCW_BACKUP_AWS_ACCESS_KEY_ID=SCWKEY SCW_BACKUP_AWS_SECRET_ACCESS_KEY=SCWSECRET \
+  "$@" ./scripts/internal/ensure-buckets.sh "$SB/t.tfvars" 2>&1; }
+AUDO=s3-example-ovh-audit-dev
+SAME='audit_sink_placement = "same_provider_other_region"'; EPR="audit_sink_endpoint = \"https://s3.rbx.io.cloud.ovh.net\""; RGR='audit_sink_region = "rbx"'
+reset; mkovh "$SAME" "$EPR" "$RGR"; OUT="$(runovh OA_AUDIT_SINK_S3_ACCESS_KEY_ID=SNKKEY OA_AUDIT_SINK_S3_SECRET_ACCESS_KEY=SNKSECRET)"; RC=$?
+is "completes" 0 "$RC"
+grep -q "^SNKKEY create-bucket $AUDO" "$FAKE_S3/calls.log" && ok "the sink's own pair created the sink bucket" || bad "wrong creator: $(grep "$AUDO" "$FAKE_S3/calls.log" | head -3)"
+! grep -E "^(CLKEY|OVHKEY) .*$AUDO" "$FAKE_S3/calls.log" | grep -q . && ok "neither the cluster's keys nor the operator's touched the sink bucket" || bad "an operator key reached the sink: $(grep -E "^(CLKEY|OVHKEY) .*$AUDO" "$FAKE_S3/calls.log" | head -2)"
+[ -f "$FAKE_S3/buckets/$AUDO/lock_enabled" ] && ok "created with object lock" || bad "no object lock"
+grep -q "its own OVH project" <<<"$OUT" && ok "it says so" || bad "silent: $OUT"
+reset; mkovh "$SAME" "$EPR" "$RGR"; OUT="$(runovh)"; RC=$?
+is "no dedicated pair: unchanged, the operator keys of the cloud that holds it" 0 "$RC"
+grep -q "^OVHKEY create-bucket $AUDO" "$FAKE_S3/calls.log" && ok "created by the operator keys as before" || bad "wrong creator: $(grep "$AUDO" "$FAKE_S3/calls.log" | head -3)"
+reset; mk "$PLACE" "$EP" "$RG"; OUT="$(run OA_AUDIT_SINK_S3_ACCESS_KEY_ID=SNKKEY OA_AUDIT_SINK_S3_SECRET_ACCESS_KEY=SNKSECRET)"; RC=$?
+is "a Scaleway cluster with an OVH sink: the sink's restricted pair never creates a bucket" 0 "$RC"
+grep -q "^OVHKEY create-bucket $AUD" "$FAKE_S3/calls.log" && ok "still the operator keys" || bad "wrong creator: $(grep "$AUD" "$FAKE_S3/calls.log" | head -3)"
+
 echo "$PASS passed, $FAIL failed"; [ "$FAIL" = 0 ]
