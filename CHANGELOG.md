@@ -23,6 +23,7 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ### Changed
 
+- **An OVH audit sink in its own OVH project is now deployable** (infra #393): `ensure-buckets.sh` created the sink bucket with the operator keys of the cloud that holds it, which for an OVH cluster is the CLUSTER's project, so the bucket landed in the wrong project (and, OVH bucket names being unique platform-wide, a bucket pre-created in the sink's project made the create fail). With `OA_AUDIT_SINK_S3_*` (or `OA_AUDIT_SINK_SECONDARY_S3_*`) set on an OVH cluster whose sink is on OVH, the sink's own pair now creates it. Unchanged everywhere else: Scaleway and Outscale sink pairs are policy-restricted and never create buckets. Rung: mocked (`test-audit-sink-buckets.sh`); no cloud has run it.
 - **The off-cluster audit-sink watcher runs every 5 minutes with a 600 s age limit** (#318; was 10 minutes and 1200 s): the M5 Scaleway lab (2026-12-21, n = 1) measured 19 min 54 s from the cut to the alarm, over the 15 minutes of `docs/audit-sink.md` 11.5. The new values give 5 to about 15 minutes, **computed, not run on a real cluster**; one failed delivery cycle is now enough for an alarm. Installed units must be copied again. Rung: mocked (`test-audit-sink-watch.sh`).
 
 ### Fixed (found by the 0.6.0 Scaleway lab, lab S, 2026-12-05)

@@ -256,6 +256,17 @@ if [ "$AS_PLACEMENT" != off ]; then
     v="AS_EP$n"; as_ep="${!v}"; v="AS_RG$n"; as_rg="${!v}"; v="AS_KIND$n"; as_kind="${!v}"
     [ -n "$as_ep" ] || continue
     as_ak="$(oa_audit_sink_operator_cred "$PROVIDER" "$as_ep" ak)"; as_sk="$(oa_audit_sink_operator_cred "$PROVIDER" "$as_ep" sk)"
+    # An OVH sink of an OVH cluster lives in its OWN OVH project (infra #393): the cluster's operator keys would create the bucket in
+    # the CLUSTER's project (and OVH bucket names are unique platform-wide, so a bucket pre-created in the sink's project would make
+    # the create fail). The sink's own pair (OA_AUDIT_SINK_S3_* / OA_AUDIT_SINK_SECONDARY_S3_*, the one seed-openbao.sh stores) creates
+    # it there. OVH offers no bucket policy (infra #379), so that pair can hold the right; no other cloud's sink pair does.
+    if [ "$PROVIDER" = ovh ] && [ "$(provider_of_endpoint "$as_ep")" = ovh ]; then
+      if [ "$n" = 1 ]; then v=OA_AUDIT_SINK_S3; else v=OA_AUDIT_SINK_SECONDARY_S3; fi
+      d_ak="${v}_ACCESS_KEY_ID"; d_sk="${v}_SECRET_ACCESS_KEY"
+      if [ -n "${!d_ak:-}" ] && [ -n "${!d_sk:-}" ]; then
+        as_ak="${!d_ak}"; as_sk="${!d_sk}"; echo "    the sink's own pair (${v}_*) creates it: its own OVH project"
+      fi
+    fi
     if [ -z "$as_ak" ] || [ -z "$as_sk" ]; then
       echo "✗ no S3 credentials in scope for the audit sink ${as_ep} (the keys of the cloud that HOLDS it: see docs/audit-sink.md)" >&2
       AS_FAIL+=("${AUDIT_BUCKET}@${as_ep}"); continue
