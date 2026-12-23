@@ -1,11 +1,11 @@
-# Every 10 minutes (docs/audit-sink.md 11.1; AuditSinkStale fires at 20 minutes of silence). Persistent: a run missed while the
+# Every 5 minutes (docs/audit-sink.md 11.1; with the watcher's 600 s age limit, a cut is raised in 5 to about 15 minutes, computed). Persistent: a run missed while the
 # host was down happens at boot. A host that stays down is caught by the heartbeat service, not by this timer.
 [Unit]
-Description=Run the OpenAether audit sink watcher every 10 minutes
+Description=Run the OpenAether audit sink watcher every 5 minutes
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=10min
+OnUnitActiveSec=5min
 AccuracySec=30s
 Persistent=true
 

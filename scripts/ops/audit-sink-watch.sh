@@ -13,7 +13,7 @@
 # The URLs go to curl on its stdin (`-K -`), never on a command line another user of the host could read. The message holds the check's
 # own output (bucket, node and counts, no key). Keys: as audit-sink-check.sh, the WATCHER pair OA_AUDIT_SINK_S3_* (list and read only).
 #
-# Usage: audit-sink-watch.sh <cluster.tfvars> [--sink primary|secondary] [--max-age SECONDS]
+# Usage: audit-sink-watch.sh <cluster.tfvars> [--sink primary|secondary] [--max-age SECONDS]   (default 600)
 # State (last verdict, last alert time): $OA_WATCH_STATE_DIR (default ${XDG_STATE_HOME:-$HOME/.local/state}/openaether-audit-watch).
 # Exit: 0 green, 1 the check failed (alerted), 2 configuration (also alerted when a channel works).
 # Test knobs: OA_WATCH_CHECK (the check script to run), OA_WATCH_NOW (epoch seconds), OA_WATCH_CURL (the curl to use).
@@ -23,7 +23,7 @@ CHECK="${OA_WATCH_CHECK:-$ROOT/scripts/ops/audit-sink-check.sh}"
 CURL="${OA_WATCH_CURL:-curl}"
 USAGE="usage: audit-sink-watch.sh <cluster.tfvars> [--sink primary|secondary] [--max-age SECONDS]"
 TFVARS="${1:-}"; [ -n "$TFVARS" ] && [ -f "$TFVARS" ] || { echo "✗ $USAGE" >&2; exit 2; }; shift
-SINK=primary; MAXAGE=1200
+SINK=primary; MAXAGE=600   # two shipping intervals (300 s); with a run every 5 minutes a cut is raised in 5 to about 15 minutes (computed)
 while [ $# -gt 0 ]; do
   case "$1" in
     --sink) SINK="${2:-}"; shift 2 ;;

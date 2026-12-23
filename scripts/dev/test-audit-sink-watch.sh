@@ -73,6 +73,9 @@ echo "--- the check gets --no-decrypt, the sink and the max age ---"
 reset; out="$(RC=0 FAKE_RUN 1000 --sink secondary --max-age 900)"
 grep -q 'args: .* --sink secondary --no-decrypt --max-age 900' <<<"$out" && ok "arguments passed" || bad "$out"
 
+reset; out="$(RC=0 FAKE_RUN 1000)"
+grep -q 'args: .* --max-age 600' <<<"$out" && ok "default age limit: 600 s, two shipping intervals" || bad "$out"
+
 echo "--- no alert channel: refused, nothing run ---"
 reset; ALERT= HB= RC=0 FAKE_RUN 1000 >"$SB/o" 2>&1; rc=$?
 is "exit 2" 2 "$rc"
@@ -93,7 +96,7 @@ echo "--- the systemd units ---"
 S=scripts/ops/systemd/audit-sink-watch.service; T=scripts/ops/systemd/audit-sink-watch.timer
 grep -q 'ExecStart=.*scripts/ops/audit-sink-watch.sh' "$S" && ok "the service runs the watcher" || bad "ExecStart"
 grep -q '^EnvironmentFile=' "$S" && ! grep -qiE 'AWS_|SECRET|ACCESS_KEY|https?://' "$S" && ok "keys and URLs come from the environment file, none is in the unit" || bad "a secret-looking value in the unit"
-grep -q '^OnUnitActiveSec=10min' "$T" && grep -q '^Persistent=true' "$T" && ok "the timer is every 10 minutes and persistent" || bad "timer"
+grep -q '^OnUnitActiveSec=5min' "$T" && grep -q '^Persistent=true' "$T" && ok "the timer is every 5 minutes and persistent" || bad "timer"
 if command -v systemd-analyze >/dev/null 2>&1; then
   systemd-analyze verify --man=no "$S" "$T" >"$SB/sa" 2>&1; grep -iE 'error|invalid|unknown (key|section)' "$SB/sa" | grep -v 'audit-sink-watch.sh\|EnvironmentFile\|WorkingDirectory\|/opt/' | grep -q . && bad "systemd-analyze: $(cat "$SB/sa")" || ok "systemd-analyze reads both units"
 fi
