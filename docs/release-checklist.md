@@ -1,4 +1,6 @@
-# Release checklist — 0.5.2 (a fix release of 0.5.1)
+# Release checklist — 0.6.0
+
+0.6.0 (2026-12-25): evidence is the four labs of `CHANGELOG.md` `[0.6.0]` (lab S and M5 on Scaleway, OVH, Outscale, each once); the sections below are those of earlier releases and were not re-run for this one.
 
 0.5.2 (2026-12-04): scope reduced by the owner to proven items plus code checked without a cluster; evidence and gaps in `CHANGELOG.md` `[0.5.2]`. The sections below are those of earlier releases and were not re-run for this one.
 

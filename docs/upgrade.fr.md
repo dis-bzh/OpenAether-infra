@@ -305,6 +305,16 @@ Palier : **par les essais cloud écrits dans `CHANGELOG.md` `[0.5.0]`** (labs 52
 
 Les valeurs Longhorn et OpenBao d'apps 0.5.0 (CPU des instance-managers à 5 %, demande OpenBao à 100m) s'appliquent aux installations neuves pour Longhorn ; un cluster existant garde son réglage Longhorn tant qu'il n'est pas changé.
 
+## De la 0.5.2 à la 0.6.0 (un cluster existant)
+
+Palier : **simulé. Aucun cluster 0.5.2 n'a été passé en 0.6.0 sur un cloud : les labs étaient des installations neuves.** **Chemin pris en charge : la version précédente seulement.** Pins qui bougent : Talos 1.14.4 vers 1.14.8, Kubernetes v1.37.2 vers v1.37.4, flux2 2.10.1 vers 2.10.2, CNPG 1.30.1 vers 1.31.0 (apps).
+
+1. Extraire le tag 0.6.0 de ce dépôt. Mettre `git_ref = "refs/tags/0.6.0"` dans le tfvars (le tag `refs/tags/0.6.0` d'OpenAether-apps doit exister).
+2. `task cluster-up PROVIDER=… ROLE=…`, plan lu avant l'apply. Talos et Kubernetes passent un nœud à la fois (`task cluster-roll`, `task cluster-upgrade`) ; aucun de ces deux passages de patch n'a été lancé sur un cluster pour cette version.
+3. flux2 passe sur un cluster existant par `task cluster-bootstrap-sync`. Le passage CNPG redémarre chaque Cluster de bases une instance à la fois (plus long trou d'écriture 13,8 s et 16,8 s dans deux labs, `CHANGELOG.md` `[0.6.0]` d'OpenAether-apps).
+4. Si les unités du guetteur du puits d'audit sont installées, les recopier (`scripts/ops/systemd/`) : le minuteur passe à toutes les 5 minutes.
+5. Lire `task cluster-verify` avant de considérer le passage terminé.
+
 ## De la 0.5.1 à la 0.5.2 (un cluster existant)
 
 Palier : **simulé. Le passage d'une installation 0.5.1 aux tags 0.5.2 n'a été lancé sur aucun cloud.** **Chemin pris en charge : la version précédente seulement.**
