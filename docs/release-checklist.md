@@ -1,4 +1,6 @@
-# Release checklist — 0.6.0
+# Release checklist — 0.6.1
+
+0.6.1 (2026-12-25): a security fix release; evidence is one Scaleway lab and a local Talos-in-Docker run, in `CHANGELOG.md` `[0.6.1]`. The sections below are those of earlier releases and were not re-run for this one.
 
 0.6.0 (2026-12-25): evidence is the four labs of `CHANGELOG.md` `[0.6.0]` (lab S and M5 on Scaleway, OVH, Outscale, each once); the sections below are those of earlier releases and were not re-run for this one.
 
