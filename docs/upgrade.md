@@ -298,6 +298,18 @@ Rung: **by the cloud runs written in `CHANGELOG.md` `[0.5.0]`** (labs 52 and 53:
 
 Existing Longhorn and OpenBao values (apps 0.5.0 lowered instance-manager CPU to 5 percent and the OpenBao request to 100m) apply to fresh installs for Longhorn; an existing cluster keeps its Longhorn setting until changed in the UI or settings.
 
+## From 0.6.0 to 0.6.1 (an existing cluster)
+
+Affected before this release: **0.5.2 and 0.6.0 with `git_ref` and no `git_commit` deploy nothing** (fixed in OpenAether-apps 0.6.1; until then set `git_commit`).
+
+Rung: **Scaleway lab for the interruption figures (3 CP + 3 workers, once); fresh install proven. No cluster was moved by the supported path.**
+
+**Interruption: Cilium 1.20.2 to 1.20.6 cannot be applied in place as is.** The manifest leaves the old `envoy-xds-mode: ads` key in `cilium-config`; the agent then serves ADS only while the new Envoy asks for CDS/LDS and **all L7 stays cut** (201 s observed, until repaired). Supported path: rebuild aside ('Cilium and Flux on a running cluster' on this page). If you apply in place anyway, delete `envoy-xds-mode` from `cilium-config` BEFORE the pods roll: L7 was cut about 9 s on one pod pair in the lab, the rollouts took 55 s, so plan for up to about 55 s per node (about 40 s locally on 1 CP + 1 worker). Repair if you did not: remove the key, restart the agents and `cilium-envoy` (about 75 s). L3/L4 were not measured apart.
+
+1. Check out the 0.6.1 tag. Set `git_ref = "refs/tags/0.6.1"` (OpenAether-apps `refs/tags/0.6.1` must exist).
+2. The apps-side bumps (cert-manager v1.21.4, External Secrets v2.15.0, kube-state-metrics chart 9.2.0, cluster-api-operator 0.30.1) are applied by Flux; they ran on the lab cluster, except kube-state-metrics (installed by hand with Helm).
+3. Read `task cluster-verify` before calling the move done.
+
 ## From 0.5.2 to 0.6.0 (an existing cluster)
 
 Rung: **mocked. No 0.5.2 cluster was moved to 0.6.0 on any cloud: the labs were fresh installs.** **Supported path: the previous release only.** Pin moves in this release: Talos 1.14.4 to 1.14.8, Kubernetes v1.37.2 to v1.37.4, flux2 2.10.1 to 2.10.2, CNPG 1.30.1 to 1.31.0 (apps).

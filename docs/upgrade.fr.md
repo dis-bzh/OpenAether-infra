@@ -305,6 +305,18 @@ Palier : **par les essais cloud écrits dans `CHANGELOG.md` `[0.5.0]`** (labs 52
 
 Les valeurs Longhorn et OpenBao d'apps 0.5.0 (CPU des instance-managers à 5 %, demande OpenBao à 100m) s'appliquent aux installations neuves pour Longhorn ; un cluster existant garde son réglage Longhorn tant qu'il n'est pas changé.
 
+## De la 0.6.0 à la 0.6.1 (un cluster existant)
+
+Versions touchées avant celle-ci : **les 0.5.2 et 0.6.0 avec `git_ref` sans `git_commit` ne déploient rien** (corrigé dans OpenAether-apps 0.6.1 ; en attendant, poser `git_commit`).
+
+Barreau : **lab Scaleway pour les chiffres d'interruption (3 CP + 3 workers, une fois) ; installation neuve prouvée. Aucun cluster n'a été migré par le chemin supporté.**
+
+**Interruption : Cilium 1.20.2 vers 1.20.6 ne s'applique pas en place tel quel.** Le manifeste laisse l'ancienne clé `envoy-xds-mode: ads` dans `cilium-config` ; l'agent ne sert alors que l'ADS alors que le nouvel Envoy demande CDS/LDS, et **tout le L7 reste coupé** (201 s observées, jusqu'à la réparation). Chemin supporté : reconstruire à côté (« Cilium et Flux sur un cluster en marche » sur cette page). Si vous appliquez en place malgré tout, supprimez `envoy-xds-mode` de `cilium-config` AVANT le roulement des pods : le L7 a été coupé environ 9 s sur une paire de pods au lab, les rollouts ont pris 55 s, prévoir jusqu'à environ 55 s par nœud (environ 40 s en local, 1 CP + 1 worker). Réparation si la clé est restée : la retirer, redémarrer les agents et `cilium-envoy` (environ 75 s). Le L3/L4 n'a pas été mesuré à part.
+
+1. Récupérer le tag 0.6.1. Mettre `git_ref = "refs/tags/0.6.1"` (le tag `refs/tags/0.6.1` d'OpenAether-apps doit exister).
+2. Les montées côté apps (cert-manager v1.21.4, External Secrets v2.15.0, chart kube-state-metrics 9.2.0, cluster-api-operator 0.30.1) sont appliquées par Flux ; elles ont tourné sur le cluster du lab, sauf kube-state-metrics (installé à la main avec Helm).
+3. Lire `task cluster-verify` avant de déclarer la montée terminée.
+
 ## De la 0.5.2 à la 0.6.0 (un cluster existant)
 
 Palier : **simulé. Aucun cluster 0.5.2 n'a été passé en 0.6.0 sur un cloud : les labs étaient des installations neuves.** **Chemin pris en charge : la version précédente seulement.** Pins qui bougent : Talos 1.14.4 vers 1.14.8, Kubernetes v1.37.2 vers v1.37.4, flux2 2.10.1 vers 2.10.2, CNPG 1.30.1 vers 1.31.0 (apps).
