@@ -298,6 +298,16 @@ Rung: **by the cloud runs written in `CHANGELOG.md` `[0.5.0]`** (labs 52 and 53:
 
 Existing Longhorn and OpenBao values (apps 0.5.0 lowered instance-manager CPU to 5 percent and the OpenBao request to 100m) apply to fresh installs for Longhorn; an existing cluster keeps its Longhorn setting until changed in the UI or settings.
 
+## From 0.5.2 to 0.6.0 (an existing cluster)
+
+Rung: **mocked. No 0.5.2 cluster was moved to 0.6.0 on any cloud: the labs were fresh installs.** **Supported path: the previous release only.** Pin moves in this release: Talos 1.14.4 to 1.14.8, Kubernetes v1.37.2 to v1.37.4, flux2 2.10.1 to 2.10.2, CNPG 1.30.1 to 1.31.0 (apps).
+
+1. Check out the 0.6.0 tag of this repository. Set `git_ref = "refs/tags/0.6.0"` in the tfvars (OpenAether-apps `refs/tags/0.6.0` must exist).
+2. `task cluster-up PROVIDER=… ROLE=…`, plan read before apply. Talos and Kubernetes move one node at a time (`task cluster-roll`, `task cluster-upgrade`); neither patch roll was run on a cluster for this release.
+3. flux2 moves on a running cluster through `task cluster-bootstrap-sync`. The CNPG move restarts every database Cluster one instance at a time (13.8 s and 16.8 s longest write gap in two labs, `CHANGELOG.md` `[0.6.0]` of OpenAether-apps).
+4. If you installed the audit-sink watcher units, copy them again (`scripts/ops/systemd/`): the timer is now every 5 minutes.
+5. Read `task cluster-verify` before calling the move done.
+
 ## From 0.5.1 to 0.5.2 (an existing cluster)
 
 Rung: **mocked. The move of a 0.5.1 install to the 0.5.2 tags was not run on any cloud.** **Supported path: the previous release only.**
