@@ -140,16 +140,16 @@ unkline() { grep -E '^  \?' "$W/out" | grep -F -- "$1" | head -1; }
 
 echo "--- Cilium and Flux at the pin ---"
 reset; run
-has "✓ Cilium run the pinned version (v1.20.2)" && has "✓ Flux controllers run the pinned version" && ok "both pass at the pin" || bad "$(grep -n 'Cilium\|Flux' "$W/out")"
+has "✓ Cilium run the pinned version (v1.20.6)" && has "✓ Flux controllers run the pinned version" && ok "both pass at the pin" || bad "$(grep -n 'Cilium\|Flux' "$W/out")"
 has "the GitRepository and GIT_REF both follow the declared git_ref (refs/tags/0.4.0)" && ok "the apps ref passes when the three agree" || bad "no apps ref pass"
 
 echo "--- mutation: Cilium behind / ahead / missing / unreadable ---"
 reset; setlive cilium.live cilium v1.19.5; run
-{ [ -n "$(badline 'Cilium: cilium pinned v1.20.2 running v1.19.5')" ] && has "BEHIND" && has "rebuild aside" && [ "$rc" -ne 0 ]; } && ok "Cilium behind: BAD with the rebuild-aside pointer, run fails" || bad "$(grep Cilium "$W/out")"
+{ [ -n "$(badline 'Cilium: cilium pinned v1.20.6 running v1.19.5')" ] && has "BEHIND" && has "rebuild aside" && [ "$rc" -ne 0 ]; } && ok "Cilium behind: BAD with the rebuild-aside pointer, run fails" || bad "$(grep Cilium "$W/out")"
 reset; setlive cilium.live cilium-operator v1.21.0; run
-{ [ -n "$(badline 'Cilium: cilium-operator pinned v1.20.2 running v1.21.0')" ] && has "AHEAD of the pin" && [ "$rc" -ne 0 ]; } && ok "Cilium ahead: BAD (both directions), run fails" || bad "$(grep Cilium "$W/out")"
+{ [ -n "$(badline 'Cilium: cilium-operator pinned v1.20.6 running v1.21.0')" ] && has "AHEAD of the pin" && [ "$rc" -ne 0 ]; } && ok "Cilium ahead: BAD (both directions), run fails" || bad "$(grep Cilium "$W/out")"
 reset; grep -v ' cilium-operator ' "$FX/cilium.live" >"$FX/x"; mv "$FX/x" "$FX/cilium.live"; run
-[ -n "$(badline 'cilium-operator pinned v1.20.2 not running')" ] && ok "a pinned workload that is not running is BAD" || bad "$(grep Cilium "$W/out")"
+[ -n "$(badline 'cilium-operator pinned v1.20.6 not running')" ] && ok "a pinned workload that is not running is BAD" || bad "$(grep Cilium "$W/out")"
 reset; : >"$FX/cilium.unreadable"; run
 [ -n "$(unkline 'Cilium: could not read the running workloads')" ] && ! has "✓ Cilium run the pinned" && [ "$rc" -ne 0 ] && ok "unreadable: UNKNOWN, not a pass" || bad "$(grep Cilium "$W/out")"
 reset; printf 'cilium_hubble_drop_log = true\n' >>"$TFV"; run
