@@ -300,6 +300,8 @@ Existing Longhorn and OpenBao values (apps 0.5.0 lowered instance-manager CPU to
 
 ## From 0.6.0 to 0.6.1 (an existing cluster)
 
+Affected before this release: **0.5.2 and 0.6.0 with `git_ref` and no `git_commit` deploy nothing** (fixed in OpenAether-apps 0.6.1; until then set `git_commit`).
+
 Rung: **Scaleway lab for the interruption figures (3 CP + 3 workers, once); fresh install proven. No cluster was moved by the supported path.**
 
 **Interruption: Cilium 1.20.2 to 1.20.6 cannot be applied in place as is.** The manifest leaves the old `envoy-xds-mode: ads` key in `cilium-config`; the agent then serves ADS only while the new Envoy asks for CDS/LDS and **all L7 stays cut** (201 s observed, until repaired). Supported path: rebuild aside ('Cilium and Flux on a running cluster' on this page). If you apply in place anyway, delete `envoy-xds-mode` from `cilium-config` BEFORE the pods roll: L7 was cut about 9 s on one pod pair in the lab, the rollouts took 55 s, so plan for up to about 55 s per node (about 40 s locally on 1 CP + 1 worker). Repair if you did not: remove the key, restart the agents and `cilium-envoy` (about 75 s). L3/L4 were not measured apart.

@@ -16,7 +16,7 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ## [0.6.1] — 2026-12-25
 
-Security fix release of 0.6.0 (pairs with OpenAether-apps 0.6.1), for the findings that made the 0.6.0 image scans red. **Read the Cilium interruption below and in `docs/upgrade.md` before upgrading.** Still red, no fixed image found: Forgejo (CVE-2026-60002) and Longhorn (samba), OpenAether-apps #267 and #268. No guarantee and no support.
+Security fix release of 0.6.0 (pairs with OpenAether-apps 0.6.1), for the findings that made the 0.6.0 image scans red. **Read the Cilium interruption below and in `docs/upgrade.md` before upgrading.** **Also fixed, in OpenAether-apps 0.6.1: a cluster with `git_ref` set and no `git_commit` deployed nothing in 0.5.2 and 0.6.0** (the platform Kustomization failed with `spec.ref.commit ... must be of type string`); workaround on those versions: set `git_commit`. Still red, no fixed image found: Forgejo (CVE-2026-60002) and Longhorn (samba), OpenAether-apps #267 and #268. No guarantee and no support.
 
 ### Security
 
