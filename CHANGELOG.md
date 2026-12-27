@@ -16,10 +16,8 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ### Added
 
-- **Seven rules drawn from past bugs, over every configuration they depend on, blocking in CI** (`scripts/dev/past-bugs.py --list`): the upgrade path and its interruptions, the backup buckets, the spread of nodes over zones, a worker added, `infra-apply` on a node it cannot reach, a `cilium-config` key a release drops. `test-past-bugs.sh` runs them on the checkout (826 configurations, about 2 minutes), `test-past-bugs-replay.sh` runs each on the version that had its bug and fails unless the rule finds it there; both are in the required `Script Tests`. Seen red, each for its own bug: #279 (parent of #280), the image build of 0.6.1, #391 (0.3.2), #58 (0.1.0), #420 (0.5.0), #490 (0.5.1). The Cilium one is a reconstruction, no commit had it: 0.6.1 with the upgrade page of 0.6.0. Rung: mocked; no cloud ran for this.
 - **`task identity-drill`** (`scripts/ops/identity-drill.sh`, apps #87): on a live cluster, issues a reader and an admin for 10 minutes, reads from the API server what each may do, renews the admin without the shared `system:masters` file, checks that nobody can request `system:masters`, and optionally cuts the group and waits for the expiry. Rung: a local Kubernetes 1.37 (kind, 2026-12-27). **Not run on a cloud.**
 - **`node_baseline.kubelet_server_tls` can be used end to end** (apps #93): it now requires `node_firewall.node_cidrs` and publishes `NODE_NAME_PREFIX` and `NODE_CIDRS` in `cluster-identity`, the limits of the OpenAether-apps component `kubelet-csr-approver`. Off, the rendered manifest is unchanged. Rung: mocked (`flux-git-verify.tftest.hcl`). **Not run on Talos.**
-- **TLA+ models of the rebuild from a backup and of the control-plane replacement** (`formal/`, `docs/formal-models.md`), checked in `task test-scripts`. They say nothing about durations.
 
 ### Changed
 
@@ -28,6 +26,18 @@ in git. 0.1.0 is the first entry describing something proven.
 ### Fixed
 
 - **`dr-restore-plan` refuses to rebuild with `kubelet_server_tls = true`** (apps #93): the chain runs `kubectl exec` before the CSR approver exists, and every one would fail. Turn it off for the rebuild, on again afterwards. Rung: mocked.
+
+## [0.6.2] — 2026-12-27
+
+Fix release of 0.6.1 (pairs with OpenAether-apps 0.6.2). **0.6.0 and 0.6.1 do not install Zitadel on a new cluster** (fixed in OpenAether-apps 0.6.2), and `cluster-verify` did not say so. It holds the fixes only: the named identities work that is on `main` is left out until its lab. No pin of Talos, Kubernetes, Cilium or Flux moves. The 0.6.1 lab (Scaleway, 2026-12-27, once) moved a 0.6.0 cluster to 0.6.1 by final backup, destroy and rebuild on the same buckets, with Zitadel repaired by hand: 27 min 05 s without service, 4000 witness rows identical. **Not proven:** nothing on the infrastructure side of this release ran on a cluster, and no cluster was upgraded from 0.6.1. Still red in the image scan: three Longhorn images (OpenAether-apps #268). No guarantee and no support.
+
+### Added
+
+- **Seven rules drawn from past bugs, over every configuration they depend on, blocking in CI** (`scripts/dev/past-bugs.py --list`): the upgrade path and its interruptions, the backup buckets, the spread of nodes over zones, a worker added, `infra-apply` on a node it cannot reach, a `cilium-config` key a release drops. `test-past-bugs.sh` runs them on the checkout (826 configurations, about 2 minutes), `test-past-bugs-replay.sh` runs each on the version that had its bug and fails unless the rule finds it there; both are in the required `Script Tests`. Seen red, each for its own bug: #279 (parent of #280), the image build of 0.6.1, #391 (0.3.2), #58 (0.1.0), #420 (0.5.0), #490 (0.5.1). The Cilium one is a reconstruction, no commit had it: 0.6.1 with the upgrade page of 0.6.0. Rung: mocked; no cloud ran for this.
+- **TLA+ models of the rebuild from a backup and of the control-plane replacement** (`formal/`, `docs/formal-models.md`), checked in `task test-scripts`. They say nothing about durations.
+
+### Fixed
+
 - **`cluster-verify` passed 32 of 32 while Zitadel had failed to install** (lab 0.6.1): the `identity` Kustomization does not wait for its HelmRelease, and nothing read HelmReleases. It now fails on a release helm-controller gave up on, or one still failing 30 minutes after its creation, names one that is still installing without counting it as passed, and ignores suspended ones. Rung: mocked (`test-pins-verify.sh`). **Not proven:** on a real cluster. The Zitadel defect itself is fixed in OpenAether-apps.
 - **`dr-restore-plan` could report "chain complete" on an empty or half-loaded database**, in two orders found by the model: a second rebuild after one that was given up recovered from the abandoned rebuild's archive, and the nightly `cnpg-dump` could make `latest` a dump of the empty database. **Changed for the operator:** with an earlier rebuild in the stores, `--source-generation N` is asked for. `backup-databases` is now held until the databases are loaded, and `dbs` refuses a database with no table but the canary. Rung: mocked, no lab.
 - **A rebuild from backups waited 30 minutes, then failed, on an optional secret** (0.6.1 lab): step `identity` of `dr-restore-plan` counted `foundation-databases/backup-verify-env`, the backup verifier's read-only pair, which stays unsynced when `OA_BACKUP_VERIFY_*` was not given to the seed. It is now left out while it is not Ready, and named. On 0.6.0 and 0.6.1: `OA_DR_ES_OPTIONAL="services-observability/grafana-oidc foundation-databases/backup-verify-env"`, then `--from-step identity` (11 s in the lab). Rung: mocked (`test-dr-restore-plan.sh`), the workaround on a real cluster.
