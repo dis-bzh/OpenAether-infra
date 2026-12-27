@@ -14,6 +14,10 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-27
+
+Fix release of 0.6.1 (pairs with OpenAether-apps 0.6.2). **0.6.0 and 0.6.1 do not install Zitadel on a new cluster** (fixed in OpenAether-apps 0.6.2), and `cluster-verify` did not say so. It holds the fixes only: the named identities work that is on `main` is left out until its lab. No pin of Talos, Kubernetes, Cilium or Flux moves. **Not proven:** nothing on the infrastructure side of this release ran on a cluster, and no cluster was upgraded from 0.6.1. Still red in the image scan: three Longhorn images (OpenAether-apps #268). No guarantee and no support.
+
 ### Added
 
 - **Seven rules drawn from past bugs, over every configuration they depend on, blocking in CI** (`scripts/dev/past-bugs.py --list`): the upgrade path and its interruptions, the backup buckets, the spread of nodes over zones, a worker added, `infra-apply` on a node it cannot reach, a `cilium-config` key a release drops. `test-past-bugs.sh` runs them on the checkout (826 configurations, about 2 minutes), `test-past-bugs-replay.sh` runs each on the version that had its bug and fails unless the rule finds it there; both are in the required `Script Tests`. Seen red, each for its own bug: #279 (parent of #280), the image build of 0.6.1, #391 (0.3.2), #58 (0.1.0), #420 (0.5.0), #490 (0.5.1). The Cilium one is a reconstruction, no commit had it: 0.6.1 with the upgrade page of 0.6.0. Rung: mocked; no cloud ran for this.

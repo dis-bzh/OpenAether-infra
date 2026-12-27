@@ -305,6 +305,15 @@ Palier : **par les essais cloud écrits dans `CHANGELOG.md` `[0.5.0]`** (labs 52
 
 Les valeurs Longhorn et OpenBao d'apps 0.5.0 (CPU des instance-managers à 5 %, demande OpenBao à 100m) s'appliquent aux installations neuves pour Longhorn ; un cluster existant garde son réglage Longhorn tant qu'il n'est pas changé.
 
+## De la 0.6.1 à la 0.6.2 (un cluster existant)
+
+Barreau : **simulé et Docker local. Aucun cluster n'a été passé de la 0.6.1 à la 0.6.2.** Aucune version de Talos, Kubernetes, Cilium ou Flux ne bouge : seule la référence des apps change.
+
+1. Récupérer le tag 0.6.2. Mettre `git_ref = "refs/tags/0.6.2"` (le tag `refs/tags/0.6.2` d'OpenAether-apps doit exister).
+2. Flux applique le reste. Le Job de setup de Zitadel repasse et ses pods redémarrent. Un cluster installé en 0.6.0 ou 0.6.1 dont Zitadel n'a jamais démarré devrait se réparer seul : le même réglage, posé à chaud sur un tel cluster, a donné une release Ready en 62 s. Forgejo, s'il est activé, redémarre (15.0.13).
+3. Lire `task cluster-verify` : il échoue maintenant sur une application non installée, et peut donc être rouge sur un cluster qu'il disait vert.
+4. Une reconstruction depuis les sauvegardes (`dr-restore-plan`) peut désormais s'arrêter et demander `--source-generation N` quand les stores contiennent une reconstruction antérieure (`docs/disaster-recovery.md`).
+
 ## De la 0.6.0 à la 0.6.1 (un cluster existant)
 
 Versions touchées avant celle-ci : **les 0.5.2 et 0.6.0 avec `git_ref` sans `git_commit` ne déploient rien** (corrigé dans OpenAether-apps 0.6.1 ; en attendant, poser `git_commit`).
