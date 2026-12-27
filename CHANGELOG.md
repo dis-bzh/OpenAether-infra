@@ -18,6 +18,7 @@ in git. 0.1.0 is the first entry describing something proven.
 
 - **`task identity-drill`** (`scripts/ops/identity-drill.sh`, apps #87): on a live cluster, issues a reader and an admin for 10 minutes, reads from the API server what each may do, renews the admin without the shared `system:masters` file, checks that nobody can request `system:masters`, and optionally cuts the group and waits for the expiry. Rung: a local Kubernetes 1.37 (kind, 2026-12-27). **Not run on a cloud.**
 - **`node_baseline.kubelet_server_tls` can be used end to end** (apps #93): it now requires `node_firewall.node_cidrs` and publishes `NODE_NAME_PREFIX` and `NODE_CIDRS` in `cluster-identity`, the limits of the OpenAether-apps component `kubelet-csr-approver`. Off, the rendered manifest is unchanged. Rung: mocked (`flux-git-verify.tftest.hcl`). **Not run on Talos.**
+- **TLA+ models of the rebuild from a backup and of the control-plane replacement** (`formal/`, `docs/formal-models.md`), checked in `task test-scripts`. They say nothing about durations.
 
 ### Changed
 
@@ -25,6 +26,8 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ### Fixed
 
+- **`dr-restore-plan` could report "chain complete" on an empty or half-loaded database**, in two orders found by the model: a second rebuild after one that was given up recovered from the abandoned rebuild's archive, and the nightly `cnpg-dump` could make `latest` a dump of the empty database. **Changed for the operator:** with an earlier rebuild in the stores, `--source-generation N` is asked for. `backup-databases` is now held until the databases are loaded, and `dbs` refuses a database with no table but the canary. Rung: mocked, no lab.
+- **A roll that stopped after the destroy printed "re-run to resume"**, which its own pre-flight refuses: it now prints the `task cluster-replace-node` command.
 - **`backup-key-recipe.sh audit-sink-watch` (and `audit-sink-secondary-watch`) prints the rights of the off-cluster watcher's key pair** (#318). Nothing gave them, and the 0.6.0 Scaleway lab wrote them by hand. The pair lists and reads the lock, and reads, writes and deletes no object. A bucket has one policy, so the recipe prints the shipper's and the watcher's statements together; `audit-sink` does the same when `WATCHER_PRINCIPAL` is set. Every recipe now warns that `put-bucket-policy` replaces the whole policy: applied as printed, a `verify-*` policy would have cut off the pair that writes the backups. Rung: mocked (`test-backup-key-recipe.sh`). **Not proven:** the printed policy on a real store; on OVH nothing narrows the pair (#379).
 - **Docs: `audit-sink.md` said the sink pair can delete nothing;** it deletes restic's own locks since 0.6.0. How to turn the sink on for a cluster without an overlay is now in OpenAether-apps, `docs/audit-sink.md`.
 

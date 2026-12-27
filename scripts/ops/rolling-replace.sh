@@ -561,20 +561,23 @@ replace_node() { # <type: cp|worker> <index>
   # The address of an OVH worker follows its instance, and the tunnel to its Talos API, the port check of the config apply and the
   # identity every talosctl call below names were all made for the OLD one (lab 27, F-OVHREPL: 4 min 50 s on a tunnel to a
   # machine that was gone). Read the new one from the state the apply just wrote, refresh the outputs, open the tunnels again.
-  local new_ip
+  # Not "re-run": the pre-flight of a roll refuses a cluster with a node missing (formal/ControlPlaneRoll.tla, HintIsAccepted).
+  local new_ip way_out
+  way_out="Finish THIS node with: task cluster-replace-node PROVIDER=${PROVIDER}$([[ $ROLE == management ]] || echo " ROLE=${ROLE}") NODE=${node_name} -- --even-if-running --ip=${node_ip}   (the same roll again would be refused: a node is missing). docs/upgrade.md, 'A replacement that stops after the old VM was destroyed'"
   new_ip="$(instance_address "$inst_addr")"
   if [[ -n "$new_ip" && "$new_ip" != "$node_ip" ]]; then
     info "${node_name} came back on ${new_ip}, not ${node_ip}: refreshing the outputs and the Talos tunnels before its config…"
-    refresh_state_outputs || die "could not refresh the outputs after the new address of ${node_name} — the VM exists but is unconfigured; re-run to resume"
+    refresh_state_outputs || die "could not refresh the outputs after the new address of ${node_name} — the VM exists but is unconfigured. ${way_out}"
+    way_out="${way_out/--ip=${node_ip}/--ip=${new_ip}}"
     "$(dirname "${BASH_SOURCE[0]}")/../bootstrap/talos-tunnels.sh" open . \
-      || die "could not reopen the Talos tunnels — the VM exists but is unconfigured; run task tunnels-up, then re-run to resume"
+      || die "could not reopen the Talos tunnels — the VM exists but is unconfigured. Run task tunnels-up first. ${way_out}"
     node_ip="$new_ip"
     if [[ "$t" == worker ]]; then WK_IPS[i]="$new_ip"; fi
   fi
 
   info "tofu 2/2 — wait for the new node, then apply its Talos config…"
   saved_plan_apply "${node_name}-config" "$t" "$i" "$cfg_max" \
-    "tofu apply (config) failed for ${node_name} — the VM exists but is unconfigured (maintenance mode); re-run to resume" \
+    "tofu apply (config) failed for ${node_name} — the VM exists but is unconfigured (maintenance mode). ${way_out}" \
     apply "${cfg_targets[@]}"
 
   fi  # end of the replacement path
