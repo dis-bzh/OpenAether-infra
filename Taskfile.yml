@@ -2343,8 +2343,8 @@ tasks:
       CronJobs and a base backup of each CNPG Cluster, the WAL switch until archived, the copy, backup-verify's PASS
       lines, the segment listed in both stores, task backup-state. DRY-RUN by default. Usage: task backup-final
       PROVIDER=scaleway [ROLE=management] -- [--without step,step] [--execute --confirm <cluster_name>]
-      (scripts/ops/backup-final.sh). Stop the writers first, and run it BEFORE the cluster-down plan, which takes the Talos
-      secrets out of the state; destroy only on RESULT: COMPLETE.
+      (scripts/ops/backup-final.sh). Stop the writers first, and run it BEFORE the cluster-down
+      plan, which takes the Talos secrets out of the state; destroy only on RESULT: COMPLETE.
     requires:
       vars: [PROVIDER]
     preconditions: *refuse-local
