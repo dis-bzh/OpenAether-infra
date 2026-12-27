@@ -23,6 +23,7 @@ FAKE_*     failure injections: FAKE_FAIL_SECRET=1 (the seal key Secret is refuse
            FAKE_HOLD_RESET_ALWAYS=1: every read-back does), FAKE_HOLD_READ_FAIL=1 (the first read-back fails: a transient API error)
            FAKE_CILIUM=stuck|stuck-forever|slow (the Cilium rollout does not finish: an agent stuck Terminating, which a force-delete frees / which
            stays Terminating, or is replaced by another that does / no pod Terminating at all)
+           FAKE_EMPTY_DB=1 (the restored database holds an intact canary chain and no other table: the source was an empty database)
            Grafana: a pg_restore into grafana-db after the Kustomization observability was released fails with the three dependency errors of lab 28B.
            A Kustomization is released by its own resume patch, AND by every resume of its parent openaether-platform: the parent re-applies its
            children, whose manifests carry no spec.suspend (a proof lab: a suspended child was reset within 10 s of the parent's reconcile)
@@ -332,6 +333,8 @@ if "exec" in a and "pg_restore" in a:
         sys.stderr.write('pg_restore: error: could not execute query: ERROR:  role "zitadel" does not exist\npg_restore: error: could not execute query: ERROR:  cannot drop inherited constraint "x_pkey" of relation "x"\n')
         sys.exit(1)
     sys.exit(0)
+if "exec" in a and "psql" in a and "count(*) FROM pg_class" in A:
+    out("0\n" if os.environ.get("FAKE_EMPTY_DB") else "150\n")
 if "exec" in a and "psql" in a:
     rows, prev = [], ""
     for i in range(1, 30):
