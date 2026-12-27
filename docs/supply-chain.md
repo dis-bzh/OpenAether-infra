@@ -113,7 +113,7 @@ policies for the state and artifact buckets are not handled here.
 
 ## Repository settings as code
 
-`.github/rulesets/main.json`, `release.json` (the same rules on `release/*`) and `tags.json` are the rulesets as GitHub returns them.
+`.github/rulesets/main.json`, `release.json` (the same on `release/*`, minus `Analyze (python)`, which GitHub never runs there) and `tags.json` are the rulesets as GitHub returns them.
 `check-required-checks.sh` (daily and on every push to main, `repo-settings.yml`) compares
 them field for field with the live ones (bypass actors only when the token can read them),
 checks that main requires a pull request and blocks force-push and deletion, and reports as
