@@ -90,6 +90,9 @@ case "\$*" in
     [ -f "$FX/cnpg.nocrd" ] && { echo "error: the server doesn't have a resource type \"clusters\"" >&2; exit 1; }
     [ -f "$FX/cnpgp.unreadable" ] && { echo "Unable to connect to the server" >&2; exit 1; }
     cat "$FX/cnpgp.json" ;;
+  *"get helmreleases.helm.toolkit.fluxcd.io -A -o json")
+    [ -f "$FX/hr.unreadable" ] && { echo "Unable to connect to the server" >&2; exit 1; }
+    cat "$FX/hr.json" ;;
   *"get configmap cluster-identity -o json")
     [ -f "$FX/cm.missing" ] && { echo 'Error from server (NotFound): configmaps "cluster-identity" not found' >&2; exit 1; }
     [ -f "$FX/cm.unreadable" ] && { echo "Unable to connect to the server" >&2; exit 1; }
@@ -125,7 +128,7 @@ mkid() { jq -nc --argjson d "$1" '{metadata:{name:"cluster-identity",namespace:"
 reset() {
   rm -rf "$FX"; mkdir -p "$FX"; cp "$W/flux.target" "$FX/flux.live"; cp "$W/cilium.target" "$FX/cilium.live"
   mkgr refs/tags/0.4.0; mkks refs/tags/0.4.0; mkdns 3 true; mkop 2
-  echo '{"items":[]}' >"$FX/cnpg.json"; echo '{"items":[]}' >"$FX/cnpgp.json"
+  echo '{"items":[]}' >"$FX/cnpg.json"; echo '{"items":[]}' >"$FX/cnpgp.json"; echo '{"items":[]}' >"$FX/hr.json"
   printf '%s' "$IDMAP" >"$FX/identity.want"; mkid "$IDMAP"
   printf 'git_ref = "refs/tags/0.4.0"\ndeploy_flux = true\ncluster_name = "c"\nenvironment = "dev"\n' >"$TFV"
   cp "$REAL_M"/{cilium.yaml,cilium-hubble-drops.yaml,flux-install.yaml} "$M/"; rm -f "$C"/.flux-apply-unfinished-*
@@ -352,6 +355,35 @@ reset; echo 'this is not json' >"$FX/cm.json"; echo 'nor is this' >"$FX/cnpgp.js
   && ok "profile: an answer that is not JSON: UNKNOWN, not silence" || bad "$(grep -i 'profile' "$W/out")"
 [ -n "$(unkline 'could not list the CNPG Clusters of foundation-databases')" ] \
   && ok "platform: an answer that is not JSON: UNKNOWN, not silence" || bad "$(grep -i 'foundation-databases' "$W/out")"
+
+echo "--- lab 0.6.1: a HelmRelease that never installs is red, although its Kustomization is Ready ---"
+# <name> <age s> <Ready: True|False|Unknown|-> <Stalled: true|false> <failures> [suspend] [observedGeneration]
+hr() { jq -nc --arg n "$1" --argjson age "$2" --arg r "$3" --argjson st "$4" --argjson f "$5" --argjson s "${6:-false}" --argjson g "${7:-1}" '
+  (now - $age | todate) as $t | {metadata:{name:$n,namespace:"ns",generation:1,creationTimestamp:$t},spec:{suspend:$s},
+   status:{observedGeneration:$g,installFailures:$f,conditions:((if $r == "-" then [] else [{type:"Ready",status:$r,reason:"R-\($n)",message:"line1\nline2",lastTransitionTime:$t}] end)
+     + (if $st then [{type:"Stalled",status:"True",reason:"RetriesExceeded"}] else [] end))}}'; }
+hrs() { jq -s '{items: .}' >"$FX/hr.json"; }
+hrshow() { grep -i 'helmrelease' "$W/out"; }
+reset; { hr good 9000 True false 0; hr off 9000 - false 0 true; } | hrs; run
+{ has "✓ 1 HelmRelease(s) Ready" && [ -z "$(badline HelmRelease)" ] && ! has "ns/off"; } && ok "installed: passes, a suspended release is not judged" || bad "$(hrshow)"
+reset; { hr good 9000 True false 0; hr zitadel 1200 False true 4; } | hrs; run
+{ [ -n "$(badline 'HelmRelease ns/zitadel is failing: R-zitadel: line1 line2')" ] && has "✓ 1 HelmRelease(s) Ready" && [ "$rc" -ne 0 ]; } \
+  && ok "helm-controller gave up (Stalled), even under the grace: BAD, naming the release and the reason" || bad "$(hrshow)"
+reset; hr zitadel 300 Unknown false 1 | hrs; run
+{ has "~ HelmRelease ns/zitadel is not installed yet" && [ -z "$(badline HelmRelease)" ] && ! has "HelmRelease(s) Ready"; } \
+  && ok "still installing: a warning that names it, never counted as passed" || bad "$(hrshow)"
+reset; hr zitadel 4000 Unknown false 2 | hrs; run
+[ -n "$(badline 'ns/zitadel is failing')" ] && ok "past the grace and retrying after failures: BAD" || bad "$(hrshow)"
+reset; hr zitadel 4000 False false 0 | hrs; run
+[ -n "$(badline 'ns/zitadel is failing')" ] && ok "past the grace, Ready False for more than 5 minutes: BAD" || bad "$(hrshow)"
+reset; hr grafana 90000 Unknown false 0 | hrs; run
+{ has "~ HelmRelease ns/grafana is not installed yet" && [ -z "$(badline HelmRelease)" ]; } && ok "an upgrade in flight on an old release, no failure: a warning" || bad "$(hrshow)"
+reset; hr grafana 90000 True false 0 false 0 | hrs; run
+{ has "~ HelmRelease ns/grafana" && ! has "HelmRelease(s) Ready"; } && ok "Ready True for an older generation is not a pass" || bad "$(hrshow)"
+reset; : >"$FX/hr.unreadable"; run
+[ -n "$(unkline 'could not list the HelmReleases')" ] && ok "the list cannot be read: UNKNOWN" || bad "$(hrshow)"
+reset; echo 'not json' >"$FX/hr.json"; run
+[ -n "$(unkline 'could not read the HelmReleases')" ] && ok "an answer that is not JSON: UNKNOWN" || bad "$(hrshow)"
 
 echo "--- K2 (lab 26): CoreDNS runs the declared replica count and spread, both directions ---"
 reset; run
