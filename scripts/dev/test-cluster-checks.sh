@@ -594,25 +594,26 @@ grep -qE '^talos_version *= *"v0.0.1"' "$CLUSTER/envs/other-scaleway.tfvars" \
   && ok "…and that cluster's pin was not touched" || bad "the upgrade rewrote another cluster's tfvars"
 rm -f "$CLUSTER/envs/"*-scaleway.tfvars
 
-# A build that fails BEFORE its apply leaves the pin on an image that does not exist: the cluster cannot
-# plan until it moves back, so the failure says to, naming the version whose image is untouched.
+# A build that fails BEFORE its apply has published no image: a pin left on it would stop every plan of the
+# cluster, so the script moves it back to the version whose image is untouched, and says so.
 plan "tofu plan\t1\t\n${IMAGE_OK}${UPGRADE_OK}${VERIFY_OK}"
 upgrade
-{ [ "$RUN_RC" -ne 0 ] && ! called 'tofu apply' && said 'set it back to "v0.0.1" in' && said "${ROLE}-scaleway.tfvars"; } \
-  && ok "a build that failed before its apply says how to put the pin back (to the version it was)" \
-  || bad "a build that failed before its apply left the pin with no way back in the message (rc=$RUN_RC): $(grep -m1 'image build failed' <<<"$RUN_OUT")"
+{ [ "$RUN_RC" -ne 0 ] && ! called 'tofu apply' && said 'talos_version is back at "v0.0.1" in' && said "${ROLE}-scaleway.tfvars" \
+  && grep -qE '^talos_version *= *"v0.0.1"' "$TFVARS"; } \
+  && ok "a build that failed before its apply puts the pin back to the version it was, and says so" \
+  || bad "a build that failed before its apply left the pin on an image that does not exist (rc=$RUN_RC): $(grep -m1 'image build failed' <<<"$RUN_OUT")"
 rm -f "$CLUSTER/envs/"*-scaleway.tfvars
 
-# A build that fails AFTER its apply: on OVH the stale image_id guard runs last. The pin stays on
-# the target, whose image now exists; the previous version's image was never in play.
+# A build that fails AFTER its apply: on OVH the stale image_id guard runs last. The pin moves back too, so
+# that it agrees with the image_id still written beside it; the re-run finds the published image (ENSURE=1).
 PROVIDER=ovh TFVARS="$CLUSTER/envs/${ROLE}-ovh.tfvars"
 plan "tofu plan\t2\t\ntofu output -raw image_id\t0\timg-new\n${IMAGE_OK}${UPGRADE_OK}${VERIFY_OK}"
 tfvars v0.0.1 v0.0.1; printf 'image_id = "img-old"\n' >>"$TFVARS"
 run "$UPGRADE" "$PROVIDER" "$ROLE" "$KEYFILE"
-{ [ "$RUN_RC" -ne 0 ] && called 'tofu apply' && said 'pins image_id = img-old' && said 'talos_version stays at v0.0.2' \
-  && grep -qE '^talos_version *= *"v0.0.2"' "$TFVARS"; } \
-  && ok "a build that failed after its apply keeps the pin on the image it published" \
-  || bad "a build that failed after its apply moved the pin back off the image it published (rc=$RUN_RC)"
+{ [ "$RUN_RC" -ne 0 ] && called 'tofu apply' && said 'pins image_id = img-old' && said 'talos_version is back at "v0.0.1" in' \
+  && grep -qE '^talos_version *= *"v0.0.1"' "$TFVARS"; } \
+  && ok "a build that failed after its apply puts the pin back beside the image_id it still names" \
+  || bad "a build that failed after its apply left talos_version and image_id on two versions (rc=$RUN_RC)"
 rm -f "$CLUSTER/envs/"*-ovh.tfvars
 unset STUB_IMAGE_BUILD
 PROVIDER=stubcloud TFVARS="$CLUSTER/envs/${ROLE}-${PROVIDER}.tfvars"

@@ -28,14 +28,16 @@ SHARDS=4
 EXCL=scripts/dev/exclude-from-test-scripts.txt
 
 # <harness> <shard>  # seconds in the CI push run of 2026-11-12 (one runner, harnesses only: shard 1 adds ~9 s of preface)
-# Sized so that the four shards come to ~230 s each with the checksum default on everything not listed here.
+# Sized so that the four shards come to ~280 s each with the checksum default on everything not listed here.
 TABLE='
+test-past-bugs.sh               2   # 110, measured on 4 cores outside CI (2026-12-27)
 test-cluster-up.sh              1   # 103
+test-past-bugs-replay.sh        3   #  85, same
 test-talos-tunnels.sh           4   #  75
 test-dr-restore-plan.sh         2   #  61
 test-wait-talos-port.sh         3   #  57
 test-shrink-nodes.sh            4   #  55
-test-talos-image.sh             2   #  47
+test-talos-image.sh             1   #  47
 test-pins-verify.sh             3   #  47
 test-dead-references.sh         1   #  44
 test-rolling-replace.sh         4   #  39
@@ -44,7 +46,7 @@ test-egress-probe.sh            3   #  30
 test-cluster-checks.sh          1   #  27
 test-s3-isolation.sh            4   #  21
 test-clea.sh                    1   #  17
-test-cnpg-presync.sh            3   #  17
+test-cnpg-presync.sh            4   #  17
 test-cluster-bootstrap-sync.sh  2   #  16
 '
 
