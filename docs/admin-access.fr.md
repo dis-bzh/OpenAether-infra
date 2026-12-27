@@ -257,10 +257,19 @@ des artefacts (`TF_VAR_artifact_passphrase`, K6), et sa garde dépend du mode :
 (`~/.kube/oa-alice-reader.kubeconfig` ; un chemin dans le dépôt est refusé). `ACCESS=admin` demande `O=oa:admins` (cluster-admin via le
 groupe). La clé privée est générée sur votre machine ; le fichier `system:masters` ne sert qu'à déposer et approuver la demande, et reste le
 credential de secours sous séquestre, pas le routinier. Qui détient ce credential et quand il est ré-émis est dans le paragraphe sur la garde de l'accès de secours ci-dessus (infra #331, décidé : un détenteur aujourd'hui) ; la limite est dans [`support.fr.md`](support.fr.md). Ce que chaque groupe peut faire est dans la brique apps `platform-rbac` (`oa-admins` vers `cluster-admin`,
-`oa-readers` vers `view`) : un certificat portant un groupe qu'aucun binding ne nomme ne peut rien faire. Révoquer une personne avant l'expiration du certificat
-= supprimer ou restreindre le binding de son groupe (effet immédiat, le certificat reste valide mais est refusé) ; un binding de groupe ne peut pas viser un seul porteur,
-donc pour une révocation par personne lier l'utilisateur par son nom (`rbac-review` le signale, à consigner). `rbac-review` et `cluster-security` 3.7 autorisent exactement ces deux bindings et rien d'autre sous ces noms.
-Pas encore joué sur un cloud : les vérifications sont dans la checklist du labo. Cela n'ajoute ni OIDC, ni MFA, ni acheminement de l'audit : le journal d'audit de l'apiserver reste sur le plan de contrôle.
+`oa-readers` vers `view`) : un certificat portant un groupe qu'aucun binding ne nomme ne peut rien faire. `rbac-review` et `cluster-security` 3.7 autorisent exactement ces deux bindings et rien d'autre sous ces noms.
+
+- **Le fichier partagé sert au premier administrateur.** Un porteur de `oa:admins` renouvelle son certificat, et en émet pour les autres, depuis son
+  propre kubeconfig, sans l'état ni l'accès de secours : `KUBECONFIG=~/.kube/oa-alice-admin.kubeconfig scripts/ops/kubeconfig-new.sh alice --role admin`
+  (puis `bob` pour quelqu'un d'autre). Un lecteur ne peut pas renouveler : un administrateur le fait. Personne ne peut demander `system:masters`, l'API le refuse.
+- **Couper quelqu'un avant l'expiration du certificat**, c'est supprimer le binding de son **groupe**, ce qui coupe tous les porteurs d'un coup : un
+  binding de groupe ne peut pas viser une seule personne. Flux remet le binding, donc d'abord `flux suspend kustomization platform-rbac` (ou un patch de
+  `spec.suspend`), puis le supprimer, et attendre l'expiration de ce certificat (24 h au plus) avant de reprendre ; d'ici là les autres passent par l'accès
+  de secours. Un administrateur a pu émettre d'autres accès : lire le journal d'audit.
+- **Exercice :** `task identity-drill PROVIDER=…` émet un lecteur et un administrateur pour 10 minutes et vérifie tout cela sur le cluster (`CUT=1` : le
+  binding supprimé puis remis ; `EXPIRY=1` : attend le refus). Joué sur un Kubernetes 1.37 local (kind, 2026-12-27) ; **pas encore sur un cloud**.
+
+Cela n'ajoute ni OIDC (prévu en 1.0.0, avec un émetteur que vous apportez) ni MFA. Le journal d'audit de l'apiserver nomme la personne.
 
 **Revue à chaque changement de personnel.** Quand quelqu'un arrive ou part, lancer `task rbac-review` (un `kubectl` en
 lecture seule, `KUBECONFIG` posé) : il liste chaque binding et ses sujets dans `rbac-review/rbac-review-<date>.tsv` et signale

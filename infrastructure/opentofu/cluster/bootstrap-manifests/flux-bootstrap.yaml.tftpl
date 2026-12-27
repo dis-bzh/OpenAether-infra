@@ -64,6 +64,11 @@ data:
 %{ if alert_heartbeat_host != "" ~}
   ALERT_HEARTBEAT_HOST: ${alert_heartbeat_host}
 %{ endif ~}
+%{ if node_name_prefix != "" ~}
+  # node_baseline.kubelet_server_tls: what the kubelet-serving CSR approver accepts (apps component kubelet-csr-approver).
+  NODE_NAME_PREFIX: ${node_name_prefix}
+  NODE_CIDRS: ${node_cidrs}
+%{ endif ~}
 %{ if length(openbao_pgp_keys) > 0 ~}
 ---
 # OpenBao PRODUCTION bootstrap: the operators' PGP PUBLIC keys. openbao-init reads this ConfigMap and encrypts one

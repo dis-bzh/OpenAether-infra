@@ -613,6 +613,11 @@ locals {
     # Alert delivery (#454): published only when set, so the apps defaults keep applying otherwise.
     var.alert_chat_host != "" ? { ALERT_CHAT_HOST = var.alert_chat_host } : {},
     var.alert_heartbeat_host != "" ? { ALERT_HEARTBEAT_HOST = var.alert_heartbeat_host } : {},
+    # Limits of the kubelet-serving CSR approver (apps #93): the node names (as module.talos gives them) and the node subnets.
+    try(var.node_baseline.kubelet_server_tls, false) ? {
+      NODE_NAME_PREFIX = "${var.cluster_name}-${var.environment}"
+      NODE_CIDRS       = join(",", var.node_firewall.node_cidrs)
+    } : {},
   )
 
   # Emptied by the SAME switch. modules/talos:116 only tests flux_manifest, so a
@@ -643,6 +648,8 @@ locals {
     audit_sink_secondary_host  = lookup(local.cluster_identity, "AUDIT_SINK_SECONDARY_HOST", "")
     alert_chat_host            = lookup(local.cluster_identity, "ALERT_CHAT_HOST", "")
     alert_heartbeat_host       = lookup(local.cluster_identity, "ALERT_HEARTBEAT_HOST", "")
+    node_name_prefix           = lookup(local.cluster_identity, "NODE_NAME_PREFIX", "")
+    node_cidrs                 = lookup(local.cluster_identity, "NODE_CIDRS", "")
   })
 }
 

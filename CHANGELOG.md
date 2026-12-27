@@ -14,6 +14,15 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ## [Unreleased]
 
+### Added
+
+- **`task identity-drill`** (`scripts/ops/identity-drill.sh`, apps #87): on a live cluster, issues a reader and an admin for 10 minutes, reads from the API server what each may do, renews the admin without the shared `system:masters` file, checks that nobody can request `system:masters`, and optionally cuts the group and waits for the expiry. Rung: a local Kubernetes 1.37 (kind, 2026-12-27). **Not run on a cloud.**
+- **`node_baseline.kubelet_server_tls` can be used end to end** (apps #93): it now requires `node_firewall.node_cidrs` and publishes `NODE_NAME_PREFIX` and `NODE_CIDRS` in `cluster-identity`, the limits of the OpenAether-apps component `kubelet-csr-approver`. Off, the rendered manifest is unchanged. Rung: mocked (`flux-git-verify.tftest.hcl`). **Not run on Talos.**
+
+### Changed
+
+- **Documentation: named identities as they work today** (`admin-access.md`): the shared file is for the first admin, renewal goes through one's own kubeconfig, and cutting a group needs `platform-rbac` suspended, or Flux restores the binding. **Corrected:** with `kubelet_server_tls` and no approval a kubelet serves no certificate at all; the variable said it kept a self-signed one. The Zitadel break-glass token is read from OpenBao after a rebuild (apps #186).
+
 ## [0.6.1] — 2026-12-25
 
 Security fix release of 0.6.0 (pairs with OpenAether-apps 0.6.1), for the findings that made the 0.6.0 image scans red. **Read the Cilium interruption below and in `docs/upgrade.md` before upgrading.** **Also fixed, in OpenAether-apps 0.6.1: a cluster with `git_ref` set and no `git_commit` deployed nothing in 0.5.2 and 0.6.0** (the platform Kustomization failed with `spec.ref.commit ... must be of type string`); workaround on those versions: set `git_commit`. Still red, no fixed image found: Forgejo (CVE-2026-60002) and Longhorn (samba), OpenAether-apps #267 and #268. No guarantee and no support.
