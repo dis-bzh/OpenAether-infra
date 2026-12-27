@@ -601,8 +601,11 @@ upgrade_talos_to() { # <version>
   # The nodes ignore their image attribute, but the image DATA SOURCE still has
   # to resolve, and it derives its name from talos_version. Without this the
   # plan fails on an image the account does not have.
-  task image-build PROVIDER="$PROVIDER" VERSION="$target" ENSURE=1 ||
-    fail "the Talos ${target} image build failed. talos_version stays at ${target}, an image that may not exist, so this cluster cannot plan: re-run to retry, or set it back to \"${prev}\" in ${ROLE}-${PROVIDER}.tfvars (that image is untouched)."
+  # A failed build moves the pin back: that image is untouched, so the cluster can still plan, and a re-run reads the fleet.
+  task image-build PROVIDER="$PROVIDER" VERSION="$target" ENSURE=1 || {
+    tfvar_set talos_version "$prev"
+    fail "the Talos ${target} image build failed. talos_version is back at \"${prev}\" in ${ROLE}-${PROVIDER}.tfvars (that image is untouched), so this cluster can still plan: fix the cause and re-run."
+  }
 
   task infra-apply ROLE="$ROLE" PROVIDER="$PROVIDER" KEY="$KEY" APPROVE=auto
 
@@ -654,10 +657,11 @@ walk_path() { # <talos-from> <k8s-from> <total>   — reads "talos k8s" lines on
       echo
       echo "════ step ${step}/${total} — Talos ${st}, Kubernetes ${sk}"
     fi
-    # An axis that does not move is pinned where it runs: unset, it follows the shipped default and the apply
-    # hands the end pair to nodes still on the old one (Kubernetes 1.37.1 refused by Talos 1.13.9, #279).
-    [ "$sk" != "$prev_k" ] || [ "$(tfvar_get kubernetes_version)" = "$prev_k" ] || tfvar_set kubernetes_version "$prev_k"
-    [ "$st" != "$prev_t" ] || [ "$(tfvar_get talos_version)" = "$prev_t" ] || tfvar_set talos_version "$prev_t"
+    # Both axes are pinned where the fleet runs before either moves: unset, one follows the shipped default. The apply then
+    # hands the end Kubernetes to nodes still on the old Talos (#279), or the Kubernetes half of a step that moves both plans
+    # with a Talos image nobody has built yet. A mixed fleet (a comma) is a resume: its pin was written by the first run.
+    case "$prev_k" in *,*) ;; *) [ "$(tfvar_get kubernetes_version)" = "$prev_k" ] || tfvar_set kubernetes_version "$prev_k" ;; esac
+    case "$prev_t" in *,*) ;; *) [ "$(tfvar_get talos_version)" = "$prev_t" ] || tfvar_set talos_version "$prev_t" ;; esac
     [ "$sk" = "$prev_k" ] || upgrade_k8s_to "$sk"
     [ "$st" = "$prev_t" ] || upgrade_talos_to "$st"
     prev_t="$st"; prev_k="$sk"
