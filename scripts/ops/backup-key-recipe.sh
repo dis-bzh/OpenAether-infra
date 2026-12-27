@@ -4,7 +4,7 @@
 # It creates nothing and calls no provider. The principal is yours to give (PAIR_PRINCIPAL, OPERATOR_PRINCIPAL), else a
 # placeholder is printed. Infra #368: the replica pair had no recipe; docs/backup-policy.md, section 4, says how to use it.
 #
-#   scripts/ops/backup-key-recipe.sh <cluster.tfvars> <primary|replica|verify-primary|verify-replica|loki|audit-sink|audit-sink-secondary>
+#   scripts/ops/backup-key-recipe.sh <cluster.tfvars> <primary|replica|verify-primary|verify-replica|loki|audit-sink|audit-sink-secondary|audit-sink-watch|audit-sink-secondary-watch>
 #
 # primary  backup/s3-primary  -> s3-<project>-<provider>-backups-<env>            (restic, Barman, Longhorn)
 # replica  backup/s3-replica  -> <that bucket>-backup, on the replica store       (restic, the CNPG archive copy, etcd, the verifier)
@@ -16,6 +16,9 @@
 # audit-sink-secondary  audit/sink-secondary -> the same name on the second sink's store (audit_sink_placement = both)
 #                       The sink pair may delete only restic's own lock objects (<prefix>/*/locks/*): `restic backup` takes a lock
 #                       even with --no-lock (lab S, F2); the bucket is object-locked and the watcher ignores only those markers.
+# audit-sink-watch      (never in OpenBao)   -> the same bucket, READ ONLY, for the off-cluster watcher (docs/audit-sink.md 11.1); -secondary-watch: the
+#                       second sink's. A bucket has ONE policy: the one printed holds both pairs, PAIR_PRINCIPAL (the shipper's) and
+#                       WATCHER_PRINCIPAL. `audit-sink` prints the same one when WATCHER_PRINCIPAL is set, so a re-run does not drop the watcher.
 # Policy shapes: Scaleway (bucket policy version 2023-04-17, principal {"SCW": "application_id:<id>"}) is the measured one;
 # Outscale uses an AWS-style principal and is an expectation (the store refused dedicated keys in lab 15B, infra #377); OVH's
 # S3 API has no bucket policy, so only the rights are printed and the user's policy goes through the OVH API (not verified).
@@ -26,13 +29,13 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/audit-sink.sh"
-USAGE="usage: backup-key-recipe.sh <cluster.tfvars> <primary|replica|verify-primary|verify-replica|loki|audit-sink|audit-sink-secondary>"
+USAGE="usage: backup-key-recipe.sh <cluster.tfvars> <primary|replica|verify-primary|verify-replica|loki|audit-sink|audit-sink-secondary|audit-sink-watch|audit-sink-secondary-watch>"
 TFVARS="${1:?$USAGE}"; KIND="${2:?$USAGE}"
 [ -f "$TFVARS" ] || { echo "✗ tfvars not found: $TFVARS" >&2; exit 2; }
-case "$KIND" in primary | replica | verify-primary | verify-replica | loki | audit-sink | audit-sink-secondary) ;; *) echo "✗ kind must be primary, replica, verify-primary, verify-replica, loki, audit-sink or audit-sink-secondary" >&2; exit 2 ;; esac
+case "$KIND" in primary | replica | verify-primary | verify-replica | loki | audit-sink | audit-sink-secondary | audit-sink-watch | audit-sink-secondary-watch) ;; *) echo "✗ kind must be primary, replica, verify-primary, verify-replica, loki, audit-sink, audit-sink-secondary, audit-sink-watch or audit-sink-secondary-watch" >&2; exit 2 ;; esac
 # A verify pair lives where its read-write twin does: same bucket, same other buckets to close.
 RO=0; BASE_KIND="$KIND"
-case "$KIND" in verify-primary) RO=1; BASE_KIND=primary ;; verify-replica) RO=1; BASE_KIND=replica ;; esac
+case "$KIND" in verify-primary) RO=1; BASE_KIND=primary ;; verify-replica) RO=1; BASE_KIND=replica ;; audit-sink-watch | audit-sink-secondary-watch) RO=1; BASE_KIND="${KIND%-watch}" ;; esac
 command -v jq >/dev/null 2>&1 || { echo "✗ jq required" >&2; exit 2; }
 
 CLUSTER="$(tfv "$TFVARS" cluster_name)"; ROLE="$(tfv "$TFVARS" cluster_role)"; ENVN="$(tfv "$TFVARS" environment)"
@@ -40,10 +43,10 @@ PROVIDER="$(tfv_provider "$TFVARS")"
 STORE_PROVIDER="$PROVIDER"   # who HOLDS the bucket: the replica pair lives on the replica store, which may be another cloud (lab 19: OVH)
 if [ "$BASE_KIND" = replica ]; then rp="$(provider_of_endpoint "$(tfv "$TFVARS" s3_replica_endpoint)")"; [ -z "$rp" ] || STORE_PROVIDER="$rp"; fi
 SINK_EP=""; SINK_PROJECT=""
-case "$KIND" in audit-sink | audit-sink-secondary)
+case "$BASE_KIND" in audit-sink | audit-sink-secondary)
   oa_audit_sink_load "$TFVARS" || exit 2
   [ "$AS_PLACEMENT" != off ] || { echo "✗ audit_sink_placement is off in $TFVARS: there is no sink to make a key for" >&2; exit 2; }
-  if [ "$KIND" = audit-sink ]; then SINK_EP="$AS_EP1"; else SINK_EP="$AS_EP2"; fi
+  if [ "$BASE_KIND" = audit-sink ]; then SINK_EP="$AS_EP1"; else SINK_EP="$AS_EP2"; fi
   [ -n "$SINK_EP" ] || { echo "✗ $KIND: this tfvars has no such sink (audit_sink_placement = $AS_PLACEMENT)" >&2; exit 2; }
   STORE_PROVIDER="$(provider_of_endpoint "$SINK_EP")"; STORE_PROVIDER="${STORE_PROVIDER:-$PROVIDER}"
   if [ "$STORE_PROVIDER" = ovh ]; then
@@ -74,16 +77,25 @@ case "$STORE_PROVIDER" in
   *)        principal() { jq -cn --arg p "$1" '{AWS: $p}'; }; opprincipal() { principal "$1"; } ;;
 esac
 
+WATCHER="${WATCHER_PRINCIPAL:-}"; case "$KIND" in *-watch) WATCHER="${WATCHER:-<principal of the watcher>}" ;; esac
+# What audit-sink-check.sh --no-decrypt calls: list, list versions, read the versioning and the lock. No object is read.
+WATCH_BACT='["s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketVersions", "s3:GetBucketVersioning", "s3:GetBucketObjectLockConfiguration"]'
+
 OBJ_ACTIONS='["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]'
 echo "# ${KIND} pair for ${STORE_PROVIDER}${SINK_PROJECT} (bucket ${OWN})"
 echo
 echo "## Rights the pair must hold on ${OWN} (nothing else; apps/base/backup/README.md, 'S3 rights of a dedicated key pair')"
-echo "  bucket:  s3:ListBucket (it is also HeadBucket), s3:GetBucketLocation$([ "$RO" = 1 ] || echo ", s3:ListBucketMultipartUploads")"
+case "$KIND" in *-watch) echo "  bucket:  $(jq -r 'join(", ")' <<<"$WATCH_BACT")" ;; *)
+echo "  bucket:  s3:ListBucket (it is also HeadBucket), s3:GetBucketLocation$([ "$RO" = 1 ] || echo ", s3:ListBucketMultipartUploads")" ;; esac
 case "$KIND" in
   verify-*)
     OBJ_ACTIONS='["s3:GetObject"]'
     echo "  objects: s3:GetObject only   (the verifier runs restic with --no-lock and the Barman stage only reads, apps #148)"
     echo "  withheld: s3:PutObject, s3:DeleteObject, s3:DeleteObjectVersion, multipart, versioning, lifecycle, object-lock and retention changes, bucket deletion, every other bucket" ;;
+  *-watch)
+    OBJ_ACTIONS='["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]'   # the shipper's, in the shared policy
+    echo "  objects: none (the watcher decrypts nothing: it lists the objects and versions, and reads the lock)"
+    echo "  withheld: every read, write and delete of an object, versioning, lifecycle, object-lock and retention changes, bucket deletion, every other bucket" ;;
   audit-sink*)
     OBJ_ACTIONS='["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]'
     echo "  objects: s3:GetObject, s3:PutObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts; s3:DeleteObject ONLY on ${AS_PREFIX}/*/locks/*"
@@ -94,7 +106,10 @@ case "$KIND" in
     echo "           s3:AbortMultipartUpload, s3:ListMultipartUploadParts"
     echo "  withheld: s3:DeleteObjectVersion, versioning, lifecycle, object-lock and retention changes, bucket deletion, every other bucket" ;;
 esac
-[ "$STORE_PROVIDER" != scaleway ] || echo "  Scaleway IAM (project-wide sets): ObjectStorageBucketsRead + ObjectStorageObjectsRead/Write/Delete on the application; the bucket policies isolate"
+if [ "$STORE_PROVIDER" = scaleway ]; then
+  case "$KIND" in *-watch) echo "  Scaleway IAM (project-wide sets): ObjectStorageBucketsRead + ObjectStorageObjectsRead on the application; the bucket policies isolate" ;;
+    *) echo "  Scaleway IAM (project-wide sets): ObjectStorageBucketsRead + ObjectStorageObjectsRead/Write/Delete on the application; the bucket policies isolate" ;; esac
+fi
 [ "$STORE_PROVIDER" != ovh ] || echo "  OVH: no bucket policy through the S3 API; give the S3 user the same rights through the OVH API (not verified)"
 case "$KIND" in audit-sink*) [ "$STORE_PROVIDER" != ovh ] || {
   echo "  OVH: the key pair of an OVH S3 user CANNOT be isolated per bucket (no bucket policies): it reaches every bucket of that OVH project."
@@ -103,9 +118,12 @@ case "$KIND" in audit-sink*) [ "$STORE_PROVIDER" != ovh ] || {
 if [ "$STORE_PROVIDER" != ovh ]; then
   echo
   echo "## Bucket policy of ${OWN} (apply with the operator's keys: aws s3api put-bucket-policy --bucket ${OWN} --policy file://policy.json)"
-  BACT='["s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketMultipartUploads"]'; [ "$RO" = 0 ] || BACT='["s3:ListBucket", "s3:GetBucketLocation"]'
+  echo "## put-bucket-policy REPLACES the bucket's whole policy: read the current one first (get-bucket-policy) and keep the statements of its other pairs"
+  BACT='["s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketMultipartUploads"]'
+  case "$KIND" in verify-*) BACT='["s3:ListBucket", "s3:GetBucketLocation"]' ;; esac
   LOCKS=""; case "$KIND" in audit-sink*) LOCKS="$AS_PREFIX" ;; esac   # the sink pair also removes restic's own locks, nothing else
-  jq -n --arg b "$OWN" --argjson bact "$BACT" --argjson objact "$OBJ_ACTIONS" --argjson pp "$(principal "$PAIR")" --argjson op "$(opprincipal "$OPER")" --arg locks "$LOCKS" '{
+  jq -n --arg b "$OWN" --argjson bact "$BACT" --argjson objact "$OBJ_ACTIONS" --argjson pp "$(principal "$PAIR")" --argjson op "$(opprincipal "$OPER")" --arg locks "$LOCKS" \
+    --argjson wp "$(principal "$WATCHER")" --arg w "$WATCHER" --argjson wact "$WATCH_BACT" '{
     Version: "2023-04-17", Id: ("oa-" + $b),
     Statement: ([
       {Sid: "operator", Effect: "Allow", Principal: $op, Action: "s3:*", Resource: [$b, ($b + "/*")]},
@@ -113,7 +131,8 @@ if [ "$STORE_PROVIDER" != ovh ]; then
       {Sid: "pair-objects", Effect: "Allow", Principal: $pp,
        Action: $objact, Resource: ($b + "/*")}]
       + (if $locks == "" then [] else [{Sid: "pair-restic-locks", Effect: "Allow", Principal: $pp,
-       Action: ["s3:DeleteObject"], Resource: ($b + "/" + $locks + "/*/locks/*")}] end))}'
+       Action: ["s3:DeleteObject"], Resource: ($b + "/" + $locks + "/*/locks/*")}] end)
+      + (if $locks == "" or $w == "" then [] else [{Sid: "watcher-bucket", Effect: "Allow", Principal: $wp, Action: $wact, Resource: $b}] end))}'
   for b in "${OTHERS[@]}"; do
     echo
     echo "## Operator-only policy of ${b} (the pair must not open it; a bucket WITHOUT a policy is open to the pair on Scaleway)"
@@ -131,6 +150,11 @@ case "$KIND" in
     echo "  (check-backup-key-rights.sh needs write rights: do NOT run it with this pair. The isolation check asserts the read-only shape instead.)"
     echo "  ${VP}S3_ACCESS_KEY_ID=<ak> ${VP}S3_SECRET_ACCESS_KEY=<sk> scripts/ops/s3-isolation-check.sh ${TFVARS}   (list own bucket allowed, put and delete refused, every other bucket refused)"
     echo "  then seed it: the same variables with scripts/ops/seed-openbao.sh (writes secret/backup/s3-verify-$([ "$KIND" = verify-primary ] && echo primary || echo replica))" ;;
+  *-watch)
+    SV=OA_AUDIT_SINK_S3; WS=primary; [ "$KIND" = audit-sink-watch ] || { SV=OA_AUDIT_SINK_SECONDARY_S3; WS=secondary; }
+    echo "  ${SV}_ACCESS_KEY_ID=<ak> ${SV}_SECRET_ACCESS_KEY=<sk> scripts/ops/audit-sink-check.sh ${TFVARS} --sink ${WS} --no-decrypt   (must be green)"
+    echo "  and a put, a delete and a put-object-lock-configuration made with the pair must be refused (on OVH they are not: infra #379)"
+    echo "  then the watcher's environment file (scripts/ops/systemd/audit-sink-watch.service). Never seed it in OpenBao." ;;
   audit-sink*)
     SEEDVAR=OA_AUDIT_SINK_S3; [ "$KIND" = audit-sink ] || SEEDVAR=OA_AUDIT_SINK_SECONDARY_S3
     echo "  ${SEEDVAR}_ACCESS_KEY_ID=<ak> ${SEEDVAR}_SECRET_ACCESS_KEY=<sk> scripts/ops/seed-openbao.sh ...   (the seed writes secret/audit/sink)"

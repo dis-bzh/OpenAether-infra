@@ -95,6 +95,30 @@ OS_PROJECT_ID=0123abcd OVH_SINK_PROJECT_ID=0123abcd $R "$SB/ov.tfvars" audit-sin
 $R "$SB/ov.tfvars" audit-sink-secondary >/dev/null 2>&1; [ $? = 2 ] && ok "audit-sink-secondary without a second sink is a usage error" || bad "secondary accepted"
 { cat "$SB/t.tfvars"; printf '%s\n' 'audit_sink_placement = "other_provider"' 'audit_sink_endpoint = "https://s3.fr-par.scw.cloud"' 'audit_sink_region = "gra"'; } >"$SB/bad.tfvars"
 $R "$SB/bad.tfvars" audit-sink >/dev/null 2>&1; [ $? = 2 ] && ok "an incoherent sink choice is refused here too" || bad "incoherent sink accepted"
+# the off-cluster watcher's pair: one bucket has one policy, so it must hold the shipper's statements AND the watcher's
+out_w="$(PAIR_PRINCIPAL=ship WATCHER_PRINCIPAL=watch $R "$SB/s.tfvars" audit-sink-watch 2>&1)"; rc=$?
+[ "$rc" = 0 ] && ok "audit-sink-watch exits 0" || bad "audit-sink-watch exit $rc: $out_w"
+out_sw="$(PAIR_PRINCIPAL=ship WATCHER_PRINCIPAL=watch $R "$SB/s.tfvars" audit-sink 2>&1)"
+out_sp="$(PAIR_PRINCIPAL=ship $R "$SB/s.tfvars" audit-sink 2>&1)"
+python3 -I - "$out_w" "$out_sw" "$out_sp" <<'PY' && ok "audit-sink-watch: listing and lock reads only, in the policy that keeps the shipper; audit-sink prints the same one when the watcher is named" || bad "watcher policy shape"
+import json, re, sys
+def blocks(t): return [json.loads(b) for b in re.findall(r"^\{.*?^\}", t, re.M | re.S)]
+def own(t): return next(d for d in blocks(t) if d["Id"].endswith("-audit-dev"))
+w, sw, sp = map(own, sys.argv[1:4])
+assert w == sw, "the two kinds print different policies for one bucket"
+mine = [s for s in w["Statement"] if s["Principal"] == {"SCW": "application_id:watch"}]
+assert [s["Sid"] for s in mine] == ["watcher-bucket"] and mine[0]["Resource"] == w["Id"][3:]
+assert set(mine[0]["Action"]) == {"s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketVersions", "s3:GetBucketVersioning", "s3:GetBucketObjectLockConfiguration"}
+assert [s for s in w["Statement"] if s not in mine] == sp["Statement"], "the shipper's or the operator's statements changed"
+for d in blocks(sys.argv[1]):
+    assert d == w or "application_id:watch" not in json.dumps(d), d["Id"]
+PY
+grep -q "put-bucket-policy REPLACES" <<<"$out_w" && grep -q -- "--sink primary --no-decrypt" <<<"$out_w" && ! grep -q "check-backup-key-rights.sh\|seed-openbao.sh" <<<"$out_w" \
+  && ok "…says the policy is replaced whole, prints the read-only proof, suggests neither the seed nor the write check" || bad "watch text: $out_w"
+grep -q "ObjectStorageObjectsRead on the application" <<<"$out_w" && ! grep -q "Read/Write/Delete" <<<"$out_w" && ok "…and asks Scaleway IAM for read sets only" || bad "watch IAM sets"
+$R "$SB/t.tfvars" audit-sink-watch >/dev/null 2>&1; [ $? = 2 ] && ok "audit-sink-watch with the sink off is a usage error" || bad "watch accepted with the sink off"
+$R "$SB/ov.tfvars" audit-sink-watch >/dev/null 2>&1; [ $? = 2 ] && ok "audit-sink-watch on OVH without the sink's project is refused too" || bad "OVH watch accepted"
+$R "$SB/s.tfvars" audit-sink-secondary-watch >/dev/null 2>&1; [ $? = 2 ] && ok "audit-sink-secondary-watch without a second sink is a usage error" || bad "secondary watch accepted"
 # the verifier's read-only pairs (apps #148): read rights only, on the bucket of the pair they shadow, every other bucket closed
 for k in verify-primary verify-replica; do
   out_v="$($R "$SB/t.tfvars" "$k" 2>&1)"; rc=$?

@@ -23,6 +23,11 @@ in git. 0.1.0 is the first entry describing something proven.
 
 - **Documentation: named identities as they work today** (`admin-access.md`): the shared file is for the first admin, renewal goes through one's own kubeconfig, and cutting a group needs `platform-rbac` suspended, or Flux restores the binding. **Corrected:** with `kubelet_server_tls` and no approval a kubelet serves no certificate at all; the variable said it kept a self-signed one. The Zitadel break-glass token is read from OpenBao after a rebuild (apps #186).
 
+### Fixed
+
+- **`backup-key-recipe.sh audit-sink-watch` (and `audit-sink-secondary-watch`) prints the rights of the off-cluster watcher's key pair** (#318). Nothing gave them, and the 0.6.0 Scaleway lab wrote them by hand. The pair lists and reads the lock, and reads, writes and deletes no object. A bucket has one policy, so the recipe prints the shipper's and the watcher's statements together; `audit-sink` does the same when `WATCHER_PRINCIPAL` is set. Every recipe now warns that `put-bucket-policy` replaces the whole policy: applied as printed, a `verify-*` policy would have cut off the pair that writes the backups. Rung: mocked (`test-backup-key-recipe.sh`). **Not proven:** the printed policy on a real store; on OVH nothing narrows the pair (#379).
+- **Docs: `audit-sink.md` said the sink pair can delete nothing;** it deletes restic's own locks since 0.6.0. How to turn the sink on for a cluster without an overlay is now in OpenAether-apps, `docs/audit-sink.md`.
+
 ## [0.6.1] — 2026-12-25
 
 Security fix release of 0.6.0 (pairs with OpenAether-apps 0.6.1), for the findings that made the 0.6.0 image scans red. **Read the Cilium interruption below and in `docs/upgrade.md` before upgrading.** **Also fixed, in OpenAether-apps 0.6.1: a cluster with `git_ref` set and no `git_commit` deployed nothing in 0.5.2 and 0.6.0** (the platform Kustomization failed with `spec.ref.commit ... must be of type string`); workaround on those versions: set `git_commit`. Still red, no fixed image found: Forgejo (CVE-2026-60002) and Longhorn (samba), OpenAether-apps #267 and #268. No guarantee and no support.
