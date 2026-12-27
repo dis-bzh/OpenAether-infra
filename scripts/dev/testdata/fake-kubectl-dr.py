@@ -16,13 +16,14 @@ FAKE_*     failure injections: FAKE_FAIL_SECRET=1 (the seal key Secret is refuse
            to quorum-lost.log: the raft quorum is gone)
            FAKE_BAO_MOVE=<n> (after n sys/leader calls the active node moves from openbao-0 to openbao-2 and openbao-0 follows no one until its
            pod is restarted: the check had passed when a proof lab's leader moved), FAKE_BAO_FLAP=1 (the active node changes at every survey)
-           FAKE_ES_LATE=bad,unseeded,oidc-elsewhere,slow:n,none (a comma list; ExternalSecrets of observability: loki's never syncs / grafana-oidc, whose OpenBao key
-           is never seeded, is NotReady / the same name is NotReady in ANOTHER namespace / the first n polls / the list is empty),
+           FAKE_ES_LATE=bad,unseeded,verify-unseeded,oidc-elsewhere,slow:n,none (a comma list; ExternalSecrets of observability: loki's never syncs / grafana-oidc, whose OpenBao key
+           is never seeded, is NotReady / so is backup-verify-env / the same name is NotReady in ANOTHER namespace / the first n polls / the list is empty),
            FAKE_ES_EARLY_BAD=1 (an ExternalSecret that exists before the late group is NotReady)
            FAKE_HOLD_RESET=<ks> (the first read-back after the hold finds that Kustomization not suspended: a parent reconcile in flight;
            FAKE_HOLD_RESET_ALWAYS=1: every read-back does), FAKE_HOLD_READ_FAIL=1 (the first read-back fails: a transient API error)
            FAKE_CILIUM=stuck|stuck-forever|slow (the Cilium rollout does not finish: an agent stuck Terminating, which a force-delete frees / which
            stays Terminating, or is replaced by another that does / no pod Terminating at all)
+           FAKE_EMPTY_DB=1 (the restored database holds an intact canary chain and no other table: the source was an empty database)
            Grafana: a pg_restore into grafana-db after the Kustomization observability was released fails with the three dependency errors of lab 28B.
            A Kustomization is released by its own resume patch, AND by every resume of its parent openaether-platform: the parent re-applies its
            children, whose manifests carry no spec.suspend (a proof lab: a suspended child was reset within 10 s of the parent's reconcile)
@@ -267,6 +268,8 @@ if a[:2] == ["get", "externalsecret"]:
             ready = not (("bad" in modes and name == "loki-s3-credentials") or ("unseeded" in modes and name == "grafana-oidc")
                          or (slow and n < slow[0]))
             rows += f"services-observability {name} ClusterSecretStore openbao 1h " + ("SecretSynced True\n" if ready else "SecretSyncedError False\n")
+        if "verify-unseeded" in modes:  # the verifier's optional read-only pair was not given to the seed (lab 0.6.1)
+            rows += "foundation-databases backup-verify-env ClusterSecretStore openbao 1h SecretSyncedError False\n"
         if "oidc-elsewhere" in modes:  # the same name in another namespace is not the optional one
             rows += "tenant-a grafana-oidc ClusterSecretStore openbao 1h SecretSyncedError False\n"
         if "none" in modes:  # the list comes back empty (kubectl prints "No resources found" on stderr): nothing to be not Ready is not a pass
@@ -332,6 +335,8 @@ if "exec" in a and "pg_restore" in a:
         sys.stderr.write('pg_restore: error: could not execute query: ERROR:  role "zitadel" does not exist\npg_restore: error: could not execute query: ERROR:  cannot drop inherited constraint "x_pkey" of relation "x"\n')
         sys.exit(1)
     sys.exit(0)
+if "exec" in a and "psql" in a and "count(*) FROM pg_class" in A:
+    out("0\n" if os.environ.get("FAKE_EMPTY_DB") else "150\n")
 if "exec" in a and "psql" in a:
     rows, prev = [], ""
     for i in range(1, 30):

@@ -89,8 +89,8 @@ audit-sink-check (Deployment) lists the prefix every 5 minutes --> oa_audit_sink
   the same offline holders. Without the escrow, a lost OpenBao makes the sink unreadable: the sink is as readable as that copy.
 - **S3 key pair.** A separate pair for the sink (`OA_AUDIT_SINK_S3_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY`; for the second sink
   `OA_AUDIT_SINK_SECONDARY_S3_*`), created by the operator from the recipe
-  (`scripts/ops/backup-key-recipe.sh <tfvars> audit-sink`). Rights: list, get, put, multipart upload only. **Withheld:** every
-  delete, `DeleteObjectVersion`, versioning, lifecycle, lock and retention changes, bucket deletion, every other bucket. Without a
+  (`scripts/ops/backup-key-recipe.sh <tfvars> audit-sink`). Rights: list, get, put, multipart upload, and the delete of restic's own locks
+  (`<prefix>/*/locks/*`) only. **Withheld:** every other delete, `DeleteObjectVersion`, versioning, lifecycle, lock and retention changes, bucket deletion, every other bucket. Without a
   dedicated pair the seed falls back to the operator's keys and says so loudly.
   **Exception, an OVH sink of an OVH cluster:** with the dedicated pair set, `ensure-buckets.sh` creates the sink bucket with that pair (the sink's own OVH project), not with the cluster's keys; the pair therefore needs bucket creation and object lock there, which OVH cannot withhold anyway (see next point).
 - **OVH has no bucket policy through its S3 API**: the key pair of an OVH user cannot be limited to one bucket, so on an OVH sink
@@ -199,6 +199,11 @@ attacker the sink exists for, can delete the rule and nothing fires (section 5 o
 versions but write nothing**, held only there (never in OpenBao, never the shipper's pair). `audit-sink-check.sh --no-decrypt` is that mode (lock, delete markers,
 newest object age per node against `--max-age`, no password; mocked only). The weekly full run with the escrowed password stays with the operator.
 `scripts/ops/audit-sink-watch.sh` wraps it for the timer (`scripts/ops/systemd/audit-sink-watch.{service,timer}`, every 5 minutes): it alerts on the first failure and again every hour while it lasts (`OA_WATCH_ALERT_URL` webhook or `OA_WATCH_ALERT_CMD`), says once when it recovers, and pings `OA_WATCH_HEARTBEAT_URL` on every green run, which must be an external dead-man service so that a dead host or timer is noticed too. Both the notification and the heartbeat leave the host, never the cluster; the bastion's closed egress needs the sink host and those endpoints. **Not proven:** a real store, a real notification and a real dead-man service (the 0.6.0 Scaleway lab, 11.5 point 2); today it is mocked (`test-audit-sink-watch.sh`). **Timing:** a run every 5 minutes and an age limit of 600 s (two shipping intervals) raise a cut in 5 to about 15 minutes (up to about 16 with the timer accuracy and the run itself). Computed, not yet run on a real cluster: the earlier values (10 minutes, 1200 s) raised it after 19 min 54 s in the M5 Scaleway lab (2026-12-21, n = 1). One failed delivery cycle is now enough for an alarm.
+
+**The watcher's pair:** `scripts/ops/backup-key-recipe.sh <tfvars> audit-sink-watch` (`audit-sink-secondary-watch` for the second sink) prints its rights: listing, the
+versioning and the lock, no object. A bucket has **one** policy and `put-bucket-policy` replaces it whole, so the one printed holds the shipper's statements and
+the watcher's (`PAIR_PRINCIPAL`, `WATCHER_PRINCIPAL`); set both on every later run of either kind. The action names are Scaleway's documented ones; this printed
+policy has not been applied to a store (the 0.6.0 labs used one written by hand). On OVH nothing narrows the pair (#379).
 
 **11.2 #393, in four layers.**
 

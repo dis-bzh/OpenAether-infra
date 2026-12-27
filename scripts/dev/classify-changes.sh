@@ -14,6 +14,7 @@ DOCS='^(docs/|README|CHANGELOG\.md$|CONTRIBUTING\.md$|LICENSE$|.*\.md$)'
 HARNESS_DOCS=(
   docs/network.md docs/network.fr.md                 # test-flow-matrix.sh
   docs/status.md                                     # test-evidence-age.sh
+  docs/upgrade.md                                    # test-past-bugs.sh
   CONTRIBUTING.md .github/pull_request_template.md   # test-rung-receipts.sh
   infrastructure/opentofu/cluster/README.md          # test-bootstrap-in-state.sh
 )

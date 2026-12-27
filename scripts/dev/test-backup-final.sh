@@ -164,7 +164,7 @@ chk "a zero-byte object does not count" "[ $RC = 1 ] && row store 'FAILED +zitad
 new; echo err >"$FX/aws-$PB"; exe
 chk "a refused listing is a failure, not an absence" "[ $RC = 1 ] && row store 'FAILED +could not list primary' && says AccessDenied"
 new; echo 3 >"$FX/task.rc"; exe
-chk "task backup-state failing: state FAILED" "[ $RC = 1 ] && row state FAILED"
+chk "task backup-state failing: state FAILED" "[ $RC = 1 ] && row state FAILED && says 'a cluster-down plan ran first'"
 
 echo "=== server-side encryption, read on the segment (infra #406) ==="
 new; echo none >"$FX/sse-$RB"; echo err >"$FX/sse-$PB"; exe

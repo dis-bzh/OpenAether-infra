@@ -18,6 +18,7 @@
 #   dr-restore-plan.sh <provider> [--role management] [--from primary|replica] [--scenario rebuild|etcd]
 #                      [--db-source pitr|dump] [--pitr-time 'YYYY-MM-DD HH:MM:SS+00']
 #                      [--archive-generation N]  (default: one more than the highest CNPG archive generation the stores hold)
+#                      [--source-generation N]   (the generation to recover from; asked for when the stores hold an earlier rebuild)
 #                      [--control-plane-ip IP]  (etcd scenario: the NODE address when the talosconfig endpoints are tunnels)
 #                      [--seal-key-file F] [--restic-password-file F] [--bao-token-file F] [--recovery-shares-dir D]
 #                      [--out DIR] [--work DIR] [--report FILE] [--only a,b] [--from-step a] [--strict]
@@ -34,7 +35,7 @@ PROVIDER="${1:-}"
 case "$PROVIDER" in "" | -h | --help) usage >&2; exit 2 ;; esac
 shift
 ROLE=management; FROM=primary; SCENARIO=rebuild; DBSRC=pitr; PITR=""
-CPIP=""; GEN=""; SEALKEY=""; RPW=""; BAOTOK=""; SHARES=""; OUT=""; WORK=""; REPORT=""; ONLY=""; FROMSTEP=""; STRICT=0; EXECUTE=0; CONFIRM=""
+CPIP=""; GEN=""; SRCGEN=""; SEALKEY=""; RPW=""; BAOTOK=""; SHARES=""; OUT=""; WORK=""; REPORT=""; ONLY=""; FROMSTEP=""; STRICT=0; EXECUTE=0; CONFIRM=""
 need_arg() { [ $# -ge 2 ] || { echo "✗ $1 needs a value" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -44,6 +45,7 @@ while [ $# -gt 0 ]; do
     --db-source) need_arg "$@"; DBSRC="$2"; shift 2 ;;
     --pitr-time) need_arg "$@"; PITR="$2"; shift 2 ;;
     --archive-generation) need_arg "$@"; GEN="$2"; shift 2 ;;
+    --source-generation) need_arg "$@"; SRCGEN="$2"; shift 2 ;;
     --control-plane-ip) need_arg "$@"; CPIP="$2"; shift 2 ;;
     --seal-key-file) need_arg "$@"; SEALKEY="$2"; shift 2 ;;
     --restic-password-file) need_arg "$@"; RPW="$2"; shift 2 ;;
@@ -64,6 +66,8 @@ done
 case "$FROM" in primary | replica) ;; *) echo "✗ --from must be primary or replica" >&2; exit 2 ;; esac
 case "$SCENARIO" in rebuild | etcd) ;; *) echo "✗ --scenario must be rebuild or etcd" >&2; exit 2 ;; esac
 case "$GEN" in "" | [1-9] | [1-9][0-9]) ;; *) echo "✗ --archive-generation must be a number from 1 to 99" >&2; exit 2 ;; esac
+case "$SRCGEN" in "" | [1-9] | [1-9][0-9]) ;; *) echo "✗ --source-generation must be a number from 1 to 99" >&2; exit 2 ;; esac
+[ -z "$GEN" ] || [ -z "$SRCGEN" ] || [ "$SRCGEN" -lt "$GEN" ] || { echo "✗ --source-generation $SRCGEN must be below --archive-generation $GEN: a cluster cannot recover from the path it archives to" >&2; exit 2; }
 case "$DBSRC" in pitr | dump) ;; *) echo "✗ --db-source must be pitr or dump" >&2; exit 2 ;; esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -206,6 +210,7 @@ show_generation() {
   say "  \$ kubectl -n flux-system apply -f -      # ConfigMap cnpg-archive-generation: CNPG_ARCHIVE_SUFFIX=-g<N+1>, CNPG_ARCHIVE_PREVIOUS_SUFFIX=<the last one>"
   say "  note: the rebuilt Clusters then archive under serverName <cluster>-g<N+1> (Flux substitutes it); the OLD path (cnpg/<cluster>/<cluster>[-g<N>]/)"
   say "        is untouched and stays the recovery source of this chain (step dbs) and of any point in time before the rebuild; a re-run keeps the value"
+  say "  note: with an archive of an earlier rebuild in the stores the step stops until --source-generation names the one to recover (never a rebuild that was given up)"
   say "  check: the ConfigMap exists and names a suffix; the Clusters take it when cnpg is resumed (step dbs waits for it)"
 }
 show_openbao() {
@@ -219,8 +224,9 @@ show_shares() {
   say "  check: the Secret holds as many shares as the directory"
 }
 show_resume() {
-  say "  \$ kubectl -n flux-system patch kustomization <the held ones except identity* and observability (Grafana) and the parent openaether-platform> --type merge -p '{\"spec\":{\"suspend\":false}}'"
+  say "  \$ kubectl -n flux-system patch kustomization <the held ones except identity* and observability (Grafana), backup-databases and the parent openaether-platform> --type merge -p '{\"spec\":{\"suspend\":false}}'"
   say "  check: every ExternalSecret is Ready (the Secrets, the restic password and zitadel-masterkey included) within 15 minutes"
+  say "  note: backup-databases stays held too: its nightly dump and its canary must not meet the empty databases"
   say "  note: identity* (Zitadel) and observability (Grafana) stay held until the databases are loaded: Grafana creates its schema in an empty database and pg_restore --clean then fails on it (lab 28B)."
   say "        The parent openaether-platform stays held with them: resumed here, its first reconcile resets spec.suspend of every child and releases the late group at once (a proof lab on Scaleway)"
 }
@@ -232,11 +238,11 @@ show_dbs() {
     say "  \$ restic -r $(repo cnpg) restore latest --host cnpg --target $WORK/cnpg"
     say "  \$ kubectl exec -i <name>-1 -- pg_restore --clean --if-exists --no-owner < $WORK/cnpg/…/<name>.dump      # RPO 24 h, no archive needed"
   fi
-  say "  check: the canary chain of each restored database is intact and its newest row is dated; the scratch Clusters are removed"
+  say "  check: the canary chain of each restored database is intact, its newest row is dated, and it holds other tables than the canary; the scratch Clusters are removed"
 }
 show_identity() {
-  say "  \$ kubectl -n flux-system patch kustomization <identity*, observability, then LAST the parent openaether-platform> --type merge -p '{\"spec\":{\"suspend\":false}}'"
-  say "  check: no Kustomization is NotReady and every ExternalSecret is Ready (those of observability exist only from here on) within 30 minutes; left out: ${OA_DR_ES_OPTIONAL-$ES_OPTIONAL_DEFAULT} (OA_DR_ES_OPTIONAL), which cannot be Ready until a console step has put its key into OpenBao"
+  say "  \$ kubectl -n flux-system patch kustomization <identity*, observability, backup-databases, then LAST the parent openaether-platform> --type merge -p '{\"spec\":{\"suspend\":false}}'"
+  say "  check: no Kustomization is NotReady and every ExternalSecret is Ready (those of observability exist only from here on) within 30 minutes; left out: ${OA_DR_ES_OPTIONAL-$ES_OPTIONAL_DEFAULT} (OA_DR_ES_OPTIONAL), whose OpenBao keys a default install does not have"
 }
 show_verify() {
   say "  \$ $TASK cluster-verify PROVIDER=$PROVIDER ROLE=$ROLE"
@@ -428,6 +434,7 @@ gen_get() { K -n flux-system get configmap "$GENCM" -o "jsonpath={.data.$1}" 2>/
 run_generation() {
   mkdir -p "$WORK"
   if [ -z "$GEN" ] && K -n flux-system get configmap "$GENCM" >/dev/null 2>&1; then
+    [ -z "$SRCGEN" ] || { echo "the ConfigMap $GENCM already exists, so --source-generation $SRCGEN would be ignored: pass --archive-generation N with it to replace the recorded value"; return 1; }
     say "  (the ConfigMap $GENCM already exists, suffix '$(gen_get CNPG_ARCHIVE_SUFFIX)': kept, this is a re-run; --archive-generation N replaces it)"
     return 0
   fi
@@ -436,9 +443,16 @@ run_generation() {
   else
     found="$(highest_generation)" || return 1
     new=$((found + 1)); [ "$found" -ge 1 ] || new=1
+    # A generation above 1 was written by a rebuild, and the stores do not say whether that rebuild ended. One given up before or during
+    # step dbs left an archive that recovers an empty or half-loaded database (formal/DisasterRecovery.tla): the operator names the source.
+    if [ "$found" -ge 2 ] && [ -z "$SRCGEN" ]; then
+      echo "the stores hold the archive of an earlier rebuild (generation ${found}): name the generation to recover from with --source-generation N. N is the last rebuild whose report (dr-report-*.tsv) says verify ok, and 1 (the first cluster) if none does; a rebuild that was given up is NOT a source" >&2
+      return 1
+    fi
+    [ -z "$SRCGEN" ] || [ "$SRCGEN" -le "$found" ] || { echo "--source-generation $SRCGEN: the stores hold no generation above $found" >&2; return 1; }
     say "  (highest generation found in the stores: ${found}; the rebuilt Clusters archive as generation ${new})"
   fi
-  prev=""; [ "$found" -ge 1 ] && prev="$(gen_suffix "$found")"
+  prev=""; [ "${SRCGEN:-$found}" -ge 1 ] && prev="$(gen_suffix "${SRCGEN:-$found}")"
   gen_manifest "$(gen_suffix "$new")" "$prev" "$new" | K apply -f - >/dev/null
   printf '%s\t%s\t%s\n' "$new" "$(gen_suffix "$new")" "$prev" >"$WORK/archive-generation.tsv"
 }
@@ -605,7 +619,9 @@ check_shares() {
 # What stays held until the databases are loaded (step dbs): identity* (Zitadel needs its database and masterkey) and observability, which
 # carries Grafana. Grafana creates its schema in an empty grafana-db; pg_restore --clean then meets objects that exist and ends rc 1 (lab 28B,
 # infra #426), so the load goes into a pristine database. The sub-Kustomizations observability-* depend on observability and wait for it.
-LATE_RE='^(identity|observability$)'
+# backup-databases too: its nightly cnpg-dump writes to the repository `--db-source dump` reads, and its canary starts a chain in whatever
+# database it finds. Run before the load, they make "latest" an empty database that passes the canary check (formal/DisasterRecovery.tla).
+LATE_RE='^(identity|observability$|backup-databases$)'
 # The parent is resumed after them, and only then (see the comment at PARENT_KS).
 resume_list() { # held names; $1 = except (the first group: neither the late group nor the parent) | only (the late group, then the parent LAST)
   [ -s "$HELD" ] || { echo "no held list at $HELD (step hold did not run in this work directory)" >&2; return 1; }
@@ -614,7 +630,9 @@ resume_list() { # held names; $1 = except (the first group: neither the late gro
 }
 unsuspend() { local n; while read -r n; do [ -z "$n" ] || K -n flux-system patch kustomization "$n" --type merge -p '{"spec":{"suspend":false}}' >/dev/null; done; }
 run_resume() { resume_list except | unsuspend; }
-# ExternalSecrets that cannot be Ready on a default rebuild are left out of the count, and named when they are. There is ONE:
+# ExternalSecrets that cannot be Ready on a default rebuild are left out of the count, and named when they are. There are TWO.
+# foundation-databases/backup-verify-env reads the verifier's read-only pairs, which seed-openbao.sh writes only when OA_BACKUP_VERIFY_* is
+# set (apps/base/backup/README.md: optional); without them it cost the 0.6.1 lab the 30 minutes of the identity step.
 # services-observability/grafana-oidc (apps externalsecret-grafana-oidc.yaml) reads grafana/oidc, the credentials of Grafana's OIDC client,
 # which an operator creates in Zitadel's console and puts into OpenBao by hand; nothing seeds it and Grafana starts without it (its variables
 # are optional). It was SecretSyncedError from the first minute of an install in a proof lab on Scaleway, so a check that counted it could not
@@ -622,7 +640,7 @@ run_resume() { resume_list except | unsuspend; }
 # seed-openbao.sh puts in OpenBao (forgejo/oidc a public placeholder): 18 of those 19 were Ready there, and they stay counted, Loki's S3
 # keys and Alertmanager's URLs included. Step resume (every ExternalSecret that existed, in 0.4.0) uses the same rule. A left-out one that is
 # Ready is counted like any other. OA_DR_ES_OPTIONAL (namespace/name, comma or space separated) replaces the list; empty counts all.
-ES_OPTIONAL_DEFAULT="services-observability/grafana-oidc"
+ES_OPTIONAL_DEFAULT="services-observability/grafana-oidc foundation-databases/backup-verify-env"
 es_state() { # "<ExternalSecrets not Ready> <ExternalSecrets counted> <the ones left out because NotReady and optional, comma separated, or ->"
   K get externalsecret -A --no-headers 2>/dev/null | awk -v opt="${OA_DR_ES_OPTIONAL-$ES_OPTIONAL_DEFAULT}" '
     BEGIN { gsub(/,/, " ", opt); m = split(opt, o, " "); for (i = 1; i <= m; i++) skip[o[i]] = 1 }
@@ -633,7 +651,7 @@ es_state() { # "<ExternalSecrets not Ready> <ExternalSecrets counted> <the ones 
     END { print b + 0, n + 0, (left == "" ? "-" : left) }'
 }
 es_left_out() { # <comma list or ->: one line when an optional ExternalSecret was not Ready
-  [ "$1" = - ] || say "  (not counted, not Ready: ${1//,/, }. Its OpenBao key is put there by hand (grafana/oidc: after Grafana's OIDC client is created in Zitadel, apps externalsecret-grafana-oidc.yaml); the platform runs without it. Every other ExternalSecret is Ready)"
+  [ "$1" = - ] || say "  (not counted, not Ready: ${1//,/, }. Its OpenBao key is optional and not seeded by default (grafana/oidc: by hand, after Grafana's OIDC client is created in Zitadel, apps externalsecret-grafana-oidc.yaml; backup/s3-verify-*: seed-openbao.sh with OA_BACKUP_VERIFY_*); the platform runs without it. Every other ExternalSecret is Ready)"
 }
 check_resume() {
   local bad all left
@@ -654,6 +672,8 @@ bad = [rows[i][0] for i in range(1, len(rows)) if int(rows[i][0]) != int(rows[i-
 if bad: print("canary chain broken at " + ",".join(bad[:3])); sys.exit(1)
 print(f"canary chain intact, newest row {rows[-1][1]}")'
 CANARY_SQL="SELECT counter, to_char(written_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US'), sha FROM public.oa_canary ORDER BY counter"
+# Tables besides the canary: an empty database carries an intact chain of its own once the canary CronJob has met it.
+TABLES_SQL="SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r','p') AND n.nspname NOT IN ('pg_catalog','information_schema') AND c.relname <> 'oa_canary'"
 DBS=("zitadel-db:zitadel" "grafana-db:grafana")
 db_healthy() { # cluster
   for _ in $(seq 1 "${OA_DR_WAIT_TRIES:-90}"); do
@@ -721,12 +741,14 @@ run_dbs() {
   done
 }
 check_dbs() {
-  local pair c db live out rc=0
+  local pair c db live out tables rc=0
   for pair in "${DBS[@]}"; do
     c="${pair%%:*}"; db="${pair##*:}"
     live="$(K -n foundation-databases get clusters.postgresql.cnpg.io "$c" -o jsonpath='{.status.currentPrimary}')"
     if out="$(K -n foundation-databases exec "$live" -c postgres -- psql -U postgres -d "$db" -X -At -F "$(printf '\t')" -c "$CANARY_SQL" | python3 -c "$CANARY_PY" 2>&1)"; then
-      say "  ✓ $c: $out"
+      tables="$(K -n foundation-databases exec "$live" -c postgres -- psql -U postgres -d "$db" -X -At -c "$TABLES_SQL" || true)"
+      if [[ "$tables" =~ ^[1-9][0-9]*$ ]]; then say "  ✓ $c: $out, $tables tables"
+      else echo "$c: the canary chain is intact but the database holds ${tables:-an unreadable number of} other tables: the source was an empty database (a rebuild given up?). See --source-generation, or another snapshot of the dumps"; rc=1; fi
     else
       echo "$c: $out"; rc=1
     fi
@@ -977,7 +999,7 @@ if [ "$EXECUTE" = 1 ]; then
     # the parent Kustomization and the late group are suspended from step hold to step identity: a chain given up in between must not leave them so
     case "$STOPPED" in hold | generation | openbao | shares | resume | dbs)
       if [ -s "$HELD" ] && grep -qx "$PARENT_KS" "$HELD"; then
-        echo "  note: the Kustomization $PARENT_KS (the parent of the others) and identity*/observability are still suspended by this chain until step identity; if you give the chain up, resume them: kubectl -n flux-system patch kustomization <name> --type merge -p '{\"spec\":{\"suspend\":false}}' (the names are in $HELD)" >&2
+        echo "  note: the Kustomization $PARENT_KS (the parent of the others) and identity*/observability/backup-databases are still suspended by this chain until step identity; if you give the chain up, resume them: kubectl -n flux-system patch kustomization <name> --type merge -p '{\"spec\":{\"suspend\":false}}' (the names are in $HELD)" >&2
       fi ;;
     esac
     exit 1

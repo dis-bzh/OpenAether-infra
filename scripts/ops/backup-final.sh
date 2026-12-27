@@ -19,7 +19,7 @@
 #
 # Exit 0 every step that was not left out is taken and verified, 1 a step failed (do not destroy), 2 usage.
 # Needs (execute): kubectl, aws (step store), task (step state), the S3 keys of both stores as for task restore-artifacts.
-# Rung: mocked (scripts/dev/test-backup-final.sh, a kubectl double); NOT run on a cluster.
+# Rung: mocked (scripts/dev/test-backup-final.sh, a kubectl double); real cloud once (0.6.1 lab, Scaleway), step state left out.
 # ==============================================================================
 set -uo pipefail
 
@@ -227,7 +227,7 @@ run_store() {
   done; done
   echo "${notes# }"
 }
-run_state() { ( cd "$ROOT" && $TASK backup-state PROVIDER="$PROVIDER" ROLE="$ROLE" ) >&2 || { echo "task backup-state failed (its output is above)"; return 1; }; echo "tfstate replicated"; }
+run_state() { ( cd "$ROOT" && $TASK backup-state PROVIDER="$PROVIDER" ROLE="$ROLE" ) >&2 || { echo "task backup-state failed (its output is above; no talos_machine_secrets there means that a cluster-down plan ran first: that plan replicated the state before it took them out, check scripts/ops/backup-state.sh --list, then --without state)"; return 1; }; echo "tfstate replicated"; }
 
 # ── the run ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 say "OpenAether final backups — cluster $CID — stores s3://$BKT_P ($EP_P), s3://$BKT_R ($EP_R)"

@@ -150,8 +150,9 @@ chk "the seal key Secret is created before Flux is switched on (the second clust
 chk "deploy_flux is true afterwards, and the previous file is kept next to it" "grep -q '^deploy_flux = true' '$OA_ENVS_DIR/management-scaleway.tfvars' && grep -q '^deploy_flux = false' '$OA_ENVS_DIR/management-scaleway.tfvars.dr-bak'"
 chk "the held list excludes foundation-vault and what it needs, and includes identity" "! grep -qE '^(foundation-vault|namespaces|platform)\$' '$OUTD/work/held.txt' && grep -q '^identity\$' '$OUTD/work/held.txt' && grep -q '^cnpg\$' '$OUTD/work/held.txt'"
 chk "the parent Kustomization openaether-platform is held too (it is outside OpenBao's closure, as in the lab) and is the FIRST one suspended, so it cannot re-apply a child between two patches" "[ \"\$(head -n 1 '$OUTD/work/held.txt')\" = openaether-platform ] && [ \"\$(head -n 1 '$FAKE_DR/state/patches.log')\" = 'openaether-platform suspend' ]"
-chk "everything held is suspended first; the late group (identity, observability) is resumed after the databases, and the parent LAST: its first reconcile resets the suspend of every child, so a parent resumed with the first group released Grafana and Zitadel when the load had just begun (a proof lab, infra #426 again)" "[ \"\$(head -n \$(wc -l <'$OUTD/work/held.txt') '$FAKE_DR/state/patches.log' | grep -c ' suspend\$')\" = \$(wc -l <'$OUTD/work/held.txt') ] && [ \"\$(tail -n 4 '$FAKE_DR/state/patches.log' | tr '\n' ',')\" = 'identity resume,identity-gateway resume,observability resume,openaether-platform resume,' ] && ! head -n -4 '$FAKE_DR/state/patches.log' | grep -q 'openaether-platform resume'"
+chk "everything held is suspended first; the late group (backup-databases, identity, observability) is resumed after the databases, and the parent LAST: its first reconcile resets the suspend of every child, so a parent resumed with the first group released Grafana and Zitadel when the load had just begun (a proof lab, infra #426 again)" "[ \"\$(head -n \$(wc -l <'$OUTD/work/held.txt') '$FAKE_DR/state/patches.log' | grep -c ' suspend\$')\" = \$(wc -l <'$OUTD/work/held.txt') ] && [ \"\$(tail -n 5 '$FAKE_DR/state/patches.log' | tr '\n' ',')\" = 'backup-databases resume,identity resume,identity-gateway resume,observability resume,openaether-platform resume,' ] && ! head -n -5 '$FAKE_DR/state/patches.log' | grep -q 'openaether-platform resume'"
 chk "Grafana (observability) is not resumed before the last pg_restore: the load goes into a pristine grafana-db (infra #426)" "calls | awk '/pg_restore/ { exit } /patch kustomization observability .*false/ { bad = 1 } END { exit bad }'"
+chk "...nor is backup-databases: its nightly dump would make 'latest' an empty database, with a canary chain of its own (formal/DisasterRecovery.tla)" "calls | awk '/pg_restore/ { exit } /patch kustomization backup-databases .*false/ { bad = 1 } END { exit bad }' && order 'pg_restore' 'patch kustomization backup-databases .*false'"
 chk "...nor is the parent: it is resumed after the load, after the late group, and before the verify" "calls | awk '/pg_restore/ { exit } /patch kustomization openaether-platform .*false/ { bad = 1 } END { exit bad }' && order 'pg_restore' 'patch kustomization observability .*false' 'patch kustomization openaether-platform .*false' 'task cluster-verify'"
 chk "...and Grafana never met a pg_restore error: it was still held when grafana-db was loaded" "[ \$RC = 0 ] && ! grep -q 'short_url' '$TMP/stderr' '$TMP/stdout'"
 chk "the OpenBao restore received a token and the snapshot on stdin (3000 bytes)" "grep -q 'snapshot_bytes=3000' '$FAKE_DR/state/restore.log' && grep -q 'token_bytes=2[0-9]' '$FAKE_DR/state/restore.log'"
@@ -190,14 +191,26 @@ chk "the load is archived: Flux gave the Clusters the new name before the data w
 chk "the new archive gets a base backup of each cluster, a segment switch, and a copy to the replica store before the restore test" "[ \"\$(wc -l <'$FAKE_DR/state/backups.jsonl')\" = 2 ] && grep -q '\"pluginConfiguration\"' '$FAKE_DR/state/backups.jsonl' && order 'pg_switch_wal' 'cnpg-store-replicate' 'cnpg-recovery-restore-test'"
 new; store "$PB" zitadel-db zitadel-db-g2; store "$RB" zitadel-db zitadel-db-g2; store "$RB" grafana-db grafana-db-g2; store "$PB" grafana-db grafana-db-g2
 run "${ALL[@]}" --execute --confirm oa-test --from replica
-chk "a second rebuild finds generation 2 and archives as generation 3; the recovery reads -g2" "[ \"\$(cmget CNPG_ARCHIVE_SUFFIX)\" = -g3 ] && [ \"\$(cmget CNPG_ARCHIVE_PREVIOUS_SUFFIX)\" = -g2 ] && python3 - '$FAKE_DR/state/applied.jsonl' <<'PY'
+chk "a second rebuild finds generation 2 and does not guess that it is a source (it may have been given up, and hold an empty database): the step stops before the OpenBao restore and asks for --source-generation" "[ $RC = 1 ] && grep -q '✗ generation FAILED' '$TMP/stdout' && cat '$TMP/stdout' '$TMP/stderr' | grep -q -- '--source-generation N' && ! calls | grep -q 'restic -r' && [ ! -e '$FAKE_DR/state/cm-generation.json' ]"
+run "${ALL[@]}" --execute --confirm oa-test --only generation --source-generation 1
+chk "the earlier rebuild was given up: --source-generation 1 recovers from the bare name and still archives as -g3" "[ $RC = 0 ] && [ \"\$(cmget CNPG_ARCHIVE_SUFFIX)\" = -g3 ] && [ -z \"\$(cmget CNPG_ARCHIVE_PREVIOUS_SUFFIX)\" ]"
+run "${ALL[@]}" --execute --confirm oa-test --only generation --source-generation 2
+chk "with a recorded value the flag alone is refused, not ignored" "[ $RC = 1 ] && grep -q 'would be ignored' '$TMP/stdout' '$TMP/stderr' && [ -z \"\$(cmget CNPG_ARCHIVE_PREVIOUS_SUFFIX)\" ]"
+run "${ALL[@]}" --execute --confirm oa-test --only generation --archive-generation 3 --source-generation 2
+chk "...and replaces it together with --archive-generation" "[ $RC = 0 ] && [ \"\$(cmget CNPG_ARCHIVE_SUFFIX)\" = -g3 ] && [ \"\$(cmget CNPG_ARCHIVE_PREVIOUS_SUFFIX)\" = -g2 ]"
+run "${ALL[@]}" --archive-generation 3 --source-generation 3; chk "a source that is the path archived to is refused" "[ $RC = 2 ]"
+new; run "${ALL[@]}" --execute --confirm oa-test --only generation --source-generation 4
+chk "a source the stores do not hold is refused" "[ $RC = 1 ] && [ ! -e '$FAKE_DR/state/cm-generation.json' ]"
+new; store "$PB" zitadel-db zitadel-db-g2; store "$RB" zitadel-db zitadel-db-g2; store "$RB" grafana-db grafana-db-g2; store "$PB" grafana-db grafana-db-g2
+run "${ALL[@]}" --execute --confirm oa-test --from replica --source-generation 2
+chk "a second rebuild told that generation 2 is good archives as generation 3; the recovery reads -g2" "[ \"\$(cmget CNPG_ARCHIVE_SUFFIX)\" = -g3 ] && [ \"\$(cmget CNPG_ARCHIVE_PREVIOUS_SUFFIX)\" = -g2 ] && python3 - '$FAKE_DR/state/applied.jsonl' <<'PY'
 import json, sys
 for l in open(sys.argv[1]):
     x = json.loads(l)
     assert x['spec']['externalClusters'][0]['plugin']['parameters']['serverName'] == x['metadata']['name'][:-3] + '-g2', x
 PY"
 new; store "$PB" zitadel-db zitadel-db-g4
-run "${ALL[@]}" --execute --confirm oa-test --from replica
+run "${ALL[@]}" --execute --confirm oa-test --from replica --source-generation 4
 chk "a newer generation only in the PRIMARY store (the replica is behind) still counts: the new one is -g5, never an existing path" "[ \"\$(cmget CNPG_ARCHIVE_SUFFIX)\" = -g5 ] && [ \"\$(cmget CNPG_ARCHIVE_PREVIOUS_SUFFIX)\" = -g4 ]"
 new; FAKE_AWS_FAIL=backup run "${ALL[@]}" --execute --confirm oa-test --from replica
 chk "the surviving store cannot be listed: the generation step fails, nothing after it ran (no OpenBao restore)" "[ $RC = 1 ] && grep -q '✗ generation FAILED' '$TMP/stdout' && cat '$TMP/stdout' '$TMP/stderr' | grep -q 'archive-generation N' && ! calls | grep -q 'restic -r' && [ ! -e '$FAKE_DR/state/cm-generation.json' ]"
@@ -231,6 +244,8 @@ chk "identity is NOT resumed and the later steps are skipped" "! grep -q '^ident
 chk "it says where to resume" "grep -q 'from-step dbs' '$TMP/stderr'"
 chk "...and that the parent Kustomization and the late group are still suspended, with the command to resume them if the chain is abandoned" "grep -q 'openaether-platform' '$TMP/stderr' && grep -q 'still suspended' '$TMP/stderr'"
 chk "the report still lists every step" "[ \"\$(grep -c -P '\t(ok|failed|skipped)\t' '$OUTD/dr-report-'*.tsv)\" = 12 ]"
+new; FAKE_EMPTY_DB=1 run "${ALL[@]}" --execute --confirm oa-test
+chk "an intact canary chain in a database with no other table is not a restore: dbs fails, says why, and nothing is resumed on it" "[ $RC = 1 ] && grep -q '✗ dbs FAILED' '$TMP/stdout' && grep -q 'holds 0 other tables' '$TMP/stdout' && ! grep -q '^identity resume' '$FAKE_DR/state/patches.log'"
 new; FAKE_FAIL_SECRET=1 run "${ALL[@]}" --execute --confirm oa-test
 chk "a command that fails inside a step fails the step (errexit in the step's own shell): seedkey failed, nothing after it ran" "[ $RC = 1 ] && grep -q '✗ seedkey FAILED' '$TMP/stdout' && ! calls | grep -q 'restic -r'"
 new; FAKE_FAIL_CLUSTER=1 run "${ALL[@]}" --execute --confirm oa-test
@@ -279,6 +294,8 @@ idn() { mkdir -p "$OUTD/work"; printf 'cnpg\nidentity\nobservability\n' >"$OUTD/
 new; FAKE_ES_LATE=unseeded idn
 chk "grafana-oidc reads grafana/oidc, which only a console step puts into OpenBao: NotReady on every default rebuild, it must not stop the chain (a proof lab on Scaleway, 3 CP + 6 W: the identity step waited out its 30 minutes on it)" "[ $RC = 0 ] && grep -q '✓ identity done' '$TMP/stdout' && grep -q 'chain complete' '$TMP/stdout'"
 chk "...and the output says which ExternalSecret was left out and why (named, not silently skipped), with the way to seed it" "grep -q 'services-observability/grafana-oidc' '$TMP/stdout' && grep -q 'not counted' '$TMP/stdout' && grep -q 'grafana/oidc' '$TMP/stdout'"
+new; FAKE_ES_LATE=unseeded,verify-unseeded idn
+chk "backup-verify-env reads the verifier's optional read-only pairs: unseeded, it does not stop the chain either, and it is named (lab 0.6.1: 30 minutes, then a failure)" "[ $RC = 0 ] && grep -q '✓ identity done' '$TMP/stdout' && grep -q 'not counted.*foundation-databases/backup-verify-env' '$TMP/stdout'"
 new; FAKE_ES_LATE=unseeded,bad FAKE_KS_SLOW=0 idn
 chk "the guard is kept for every other ExternalSecret: with grafana-oidc unseeded AND Loki's keys never syncing the step still stops, counting only the other six" "[ $RC = 1 ] && grep -q '1 of 6 ExternalSecrets are not Ready' '$TMP/stdout'"
 new; FAKE_ES_LATE=unseeded,oidc-elsewhere idn

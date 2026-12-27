@@ -1,4 +1,6 @@
-# Release checklist — 0.6.1
+# Release checklist — 0.6.2
+
+0.6.2 (2026-12-27): a fix release cut from the 0.6.1 tag, not from `main`; evidence is in `CHANGELOG.md` `[0.6.2]` (local Docker, mocked, one live patch in the 0.6.1 lab). The sections below are those of earlier releases and were not re-run for this one.
 
 0.6.1 (2026-12-25): a security fix release; evidence is one Scaleway lab and a local Talos-in-Docker run, in `CHANGELOG.md` `[0.6.1]`. The sections below are those of earlier releases and were not re-run for this one.
 
