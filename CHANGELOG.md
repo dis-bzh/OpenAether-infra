@@ -17,7 +17,13 @@ in git. 0.1.0 is the first entry describing something proven.
 ### Added
 
 - **Seven rules drawn from past bugs, over every configuration they depend on, blocking in CI** (`scripts/dev/past-bugs.py --list`): the upgrade path and its interruptions, the backup buckets, the spread of nodes over zones, a worker added, `infra-apply` on a node it cannot reach, a `cilium-config` key a release drops. `test-past-bugs.sh` runs them on the checkout (826 configurations, about 2 minutes), `test-past-bugs-replay.sh` runs each on the version that had its bug and fails unless the rule finds it there; both are in the required `Script Tests`. Seen red, each for its own bug: #279 (parent of #280), the image build of 0.6.1, #391 (0.3.2), #58 (0.1.0), #420 (0.5.0), #490 (0.5.1). The Cilium one is a reconstruction, no commit had it: 0.6.1 with the upgrade page of 0.6.0. Rung: mocked; no cloud ran for this.
+- **`task identity-drill`** (`scripts/ops/identity-drill.sh`, apps #87): on a live cluster, issues a reader and an admin for 10 minutes, reads from the API server what each may do, renews the admin without the shared `system:masters` file, checks that nobody can request `system:masters`, and optionally cuts the group and waits for the expiry. Rung: a local Kubernetes 1.37 (kind, 2026-12-27). **Not run on a cloud.**
+- **`node_baseline.kubelet_server_tls` can be used end to end** (apps #93): it now requires `node_firewall.node_cidrs` and publishes `NODE_NAME_PREFIX` and `NODE_CIDRS` in `cluster-identity`, the limits of the OpenAether-apps component `kubelet-csr-approver`. Off, the rendered manifest is unchanged. Rung: mocked (`flux-git-verify.tftest.hcl`). **Not run on Talos.**
 - **TLA+ models of the rebuild from a backup and of the control-plane replacement** (`formal/`, `docs/formal-models.md`), checked in `task test-scripts`. They say nothing about durations.
+
+### Changed
+
+- **Documentation: named identities as they work today** (`admin-access.md`): the shared file is for the first admin, renewal goes through one's own kubeconfig, and cutting a group needs `platform-rbac` suspended, or Flux restores the binding. **Corrected:** with `kubelet_server_tls` and no approval a kubelet serves no certificate at all; the variable said it kept a self-signed one. The Zitadel break-glass token is read from OpenBao after a rebuild (apps #186).
 
 ### Fixed
 

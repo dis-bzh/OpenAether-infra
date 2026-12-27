@@ -526,9 +526,10 @@ variable "node_baseline" {
       pod_pids_limit          kubelet podPidsLimit on every node (0 = unset, Kubernetes default: unlimited).
                               A pod over the limit cannot fork; size above your largest legitimate pod.
       kubelet_server_tls      kubelet serverTLSBootstrap: serving certificates come from the cluster CA
-                              through CSRs. Needs a kubelet-serving CSR approver (OpenAether-apps does not
-                              ship one yet): until the CSRs are approved the kubelet keeps a self-signed
-                              certificate. Do not enable without that approver.
+                              through CSRs. Needs a kubelet-serving CSR approver (OpenAether-apps component
+                              kubelet-csr-approver) running FIRST: until its CSR is approved a kubelet has no
+                              serving certificate at all, and kubectl logs/exec and the metrics scrapes of that
+                              node fail (docs/hardening.md).
     Kubelet settings are written into machine.kubelet.extraConfig; the kubelet restarts on apply.
   EOT
   type = object({
