@@ -92,7 +92,7 @@ audit-sink-check (Deployment) liste le préfixe toutes les 5 minutes --> oa_audi
   et mêmes détenteurs hors ligne. Sans le séquestre, un OpenBao perdu rend le puits illisible : le puits n'est lisible que comme cette copie.
 - **Paire de clés S3.** Une paire distincte pour le puits (`OA_AUDIT_SINK_S3_ACCESS_KEY_ID` / `..._SECRET_ACCESS_KEY` ; pour le second
   puits `OA_AUDIT_SINK_SECONDARY_S3_*`), créée par l'opérateur d'après la recette (`scripts/ops/backup-key-recipe.sh <tfvars> audit-sink`).
-  Droits : lister, lire, écrire, envoi multipart seulement. **Retirés :** toute suppression, `DeleteObjectVersion`, versionnement, cycle de
+  Droits : lister, lire, écrire, envoi multipart, et supprimer les verrous de restic (`<prefix>/*/locks/*`) seulement. **Retirés :** toute autre suppression, `DeleteObjectVersion`, versionnement, cycle de
   vie, changements de verrou et de rétention, suppression du bucket, tout autre bucket. Sans paire dédiée, le seed retombe sur les clés de
   l'opérateur et le dit clairement.
   **Exception, puits OVH d'un cluster OVH :** avec la paire dédiée définie, `ensure-buckets.sh` crée le bucket du puits avec cette paire (le projet OVH propre du puits), pas avec les clés du cluster ; la paire doit donc pouvoir créer un bucket et poser le verrou d'objet, ce qu'OVH ne peut de toute façon pas retirer (point suivant).
@@ -211,6 +211,12 @@ plans de contrôle). L'alarme qui compte tourne donc **hors du cluster** : `audi
 jamais la paire de l'expéditeur). `audit-sink-check.sh --no-decrypt` est ce mode (verrou, marqueurs de suppression,
 âge du plus récent objet par nœud face à `--max-age`, sans mot de passe ; testé sur maquette seulement). L'exécution hebdomadaire complète avec le mot de passe en séquestre reste à l'opérateur.
 `scripts/ops/audit-sink-watch.sh` l'enveloppe pour le minuteur (`scripts/ops/systemd/audit-sink-watch.{service,timer}`, toutes les 5 minutes) : il alerte au premier échec puis chaque heure tant que ça dure (webhook `OA_WATCH_ALERT_URL` ou commande `OA_WATCH_ALERT_CMD`), le dit une fois au retour au vert, et pingue `OA_WATCH_HEARTBEAT_URL` à chaque passage au vert ; ce doit être un service externe de type dead-man, pour qu'un hôte ou un minuteur mort soit aussi remarqué. Notification et heartbeat sortent de l'hôte, jamais du cluster ; la sortie fermée du bastion doit autoriser l'hôte du puits et ces points d'arrivée. **Non prouvé :** un vrai store, une vraie notification et un vrai service dead-man (lab Scaleway 0.6.0, 11.5 point 2) ; aujourd'hui, maquette seulement (`test-audit-sink-watch.sh`). **Délai :** un passage toutes les 5 minutes et un âge maximal de 600 s (deux intervalles d'expédition) signalent une coupure en 5 à environ 15 minutes (jusqu'à environ 16 avec la précision du minuteur et la durée du passage). Calculé, pas encore testé sur un vrai cluster : les valeurs précédentes (10 minutes, 1200 s) l'ont signalée au bout de 19 min 54 s au lab M5 Scaleway (2026-12-21, n = 1). Un seul cycle d'expédition en échec suffit désormais à sonner.
+
+**La paire du guetteur :** `scripts/ops/backup-key-recipe.sh <tfvars> audit-sink-watch` (`audit-sink-secondary-watch` pour le second puits) affiche ses droits :
+lister, lire le versionnement et le verrou, aucun objet. Un bucket a **une seule** politique et `put-bucket-policy` la remplace en entier : celle qui est affichée
+contient donc les déclarations de l'expéditeur et celles du guetteur (`PAIR_PRINCIPAL`, `WATCHER_PRINCIPAL`) ; donner les deux à chaque relance de l'un ou l'autre.
+Les noms d'action sont ceux que Scaleway documente ; cette politique affichée n'a pas été appliquée à un store (les labs 0.6.0 en utilisaient une écrite à la main).
+Chez OVH, rien ne restreint la paire (#379).
 
 **11.2 #393, en quatre couches.**
 
