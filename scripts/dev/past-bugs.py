@@ -32,6 +32,9 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 TOFU = "infrastructure/opentofu"
 JOBS = max(2, os.cpu_count() or 2)
+# The wrapper setup-opentofu installs in CI writes its own lines into stdout; the real binary sits beside it.
+WRAPPED = Path(os.environ.get("TOFU_CLI_PATH", "/nonexistent")) / "tofu-bin"
+TOFU_BIN = str(WRAPPED) if WRAPPED.exists() else "tofu"
 Result = collections.namedtuple("Result", "cases failures")   # how many configurations were judged, what each red one says
 
 
@@ -243,10 +246,10 @@ def published_buckets(root, combos, base):
           'output "names" { value = { for k, m in module.m : k => m.b } }\n')
     write(mod / "c.auto.tfvars.json", json.dumps({"c": {str(i): c for i, c in enumerate(combos)}}))
     for cmd in (["init", "-backend=false"], ["apply", "-auto-approve"]):
-        r = sh(["tofu", *cmd, "-input=false", "-no-color"], cwd=mod)
+        r = sh([TOFU_BIN, *cmd, "-input=false", "-no-color"], cwd=mod)
         if r.returncode:
             raise CannotRun(f"tofu {cmd[0]} on the bucket names: {r.stderr[-400:]}")
-    out = json.loads(sh(["tofu", "output", "-json", "names"], cwd=mod).stdout)
+    out = json.loads(sh([TOFU_BIN, "output", "-json", "names"], cwd=mod).stdout)
     return [out[str(i)] for i in range(len(combos))]
 
 
@@ -305,10 +308,10 @@ def tofu_runs(tree, module, header, runs):
     cache = Path(tempfile.gettempdir()) / "oa-past-bugs-plugins" / module.replace("/", "-")
     cache.mkdir(parents=True, exist_ok=True)
     env = {"TF_PLUGIN_CACHE_DIR": str(cache), "TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE": "1"}
-    r = sh(["tofu", "init", "-backend=false", "-input=false", "-no-color"], cwd=d, env=env)
+    r = sh([TOFU_BIN, "init", "-backend=false", "-input=false", "-no-color"], cwd=d, env=env)
     if r.returncode:
         raise CannotRun(f"tofu init in {module}: {r.stderr[-600:]}")
-    r = sh(["tofu", "test", "-no-color", "-json"], cwd=d, env=env, timeout=600)
+    r = sh([TOFU_BIN, "test", "-no-color", "-json"], cwd=d, env=env, timeout=600)
     status, errors = {}, collections.defaultdict(list)
     for line in r.stdout.splitlines():
         e = json.loads(line)
