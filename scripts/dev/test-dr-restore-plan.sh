@@ -294,6 +294,8 @@ idn() { mkdir -p "$OUTD/work"; printf 'cnpg\nidentity\nobservability\n' >"$OUTD/
 new; FAKE_ES_LATE=unseeded idn
 chk "grafana-oidc reads grafana/oidc, which only a console step puts into OpenBao: NotReady on every default rebuild, it must not stop the chain (a proof lab on Scaleway, 3 CP + 6 W: the identity step waited out its 30 minutes on it)" "[ $RC = 0 ] && grep -q '✓ identity done' '$TMP/stdout' && grep -q 'chain complete' '$TMP/stdout'"
 chk "...and the output says which ExternalSecret was left out and why (named, not silently skipped), with the way to seed it" "grep -q 'services-observability/grafana-oidc' '$TMP/stdout' && grep -q 'not counted' '$TMP/stdout' && grep -q 'grafana/oidc' '$TMP/stdout'"
+new; FAKE_ES_LATE=unseeded,verify-unseeded idn
+chk "backup-verify-env reads the verifier's optional read-only pairs: unseeded, it does not stop the chain either, and it is named (lab 0.6.1: 30 minutes, then a failure)" "[ $RC = 0 ] && grep -q '✓ identity done' '$TMP/stdout' && grep -q 'not counted.*foundation-databases/backup-verify-env' '$TMP/stdout'"
 new; FAKE_ES_LATE=unseeded,bad FAKE_KS_SLOW=0 idn
 chk "the guard is kept for every other ExternalSecret: with grafana-oidc unseeded AND Loki's keys never syncing the step still stops, counting only the other six" "[ $RC = 1 ] && grep -q '1 of 6 ExternalSecrets are not Ready' '$TMP/stdout'"
 new; FAKE_ES_LATE=unseeded,oidc-elsewhere idn

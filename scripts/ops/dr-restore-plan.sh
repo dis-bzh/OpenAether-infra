@@ -242,7 +242,7 @@ show_dbs() {
 }
 show_identity() {
   say "  \$ kubectl -n flux-system patch kustomization <identity*, observability, backup-databases, then LAST the parent openaether-platform> --type merge -p '{\"spec\":{\"suspend\":false}}'"
-  say "  check: no Kustomization is NotReady and every ExternalSecret is Ready (those of observability exist only from here on) within 30 minutes; left out: ${OA_DR_ES_OPTIONAL-$ES_OPTIONAL_DEFAULT} (OA_DR_ES_OPTIONAL), which cannot be Ready until a console step has put its key into OpenBao"
+  say "  check: no Kustomization is NotReady and every ExternalSecret is Ready (those of observability exist only from here on) within 30 minutes; left out: ${OA_DR_ES_OPTIONAL-$ES_OPTIONAL_DEFAULT} (OA_DR_ES_OPTIONAL), whose OpenBao keys a default install does not have"
 }
 show_verify() {
   say "  \$ $TASK cluster-verify PROVIDER=$PROVIDER ROLE=$ROLE"
@@ -630,7 +630,9 @@ resume_list() { # held names; $1 = except (the first group: neither the late gro
 }
 unsuspend() { local n; while read -r n; do [ -z "$n" ] || K -n flux-system patch kustomization "$n" --type merge -p '{"spec":{"suspend":false}}' >/dev/null; done; }
 run_resume() { resume_list except | unsuspend; }
-# ExternalSecrets that cannot be Ready on a default rebuild are left out of the count, and named when they are. There is ONE:
+# ExternalSecrets that cannot be Ready on a default rebuild are left out of the count, and named when they are. There are TWO.
+# foundation-databases/backup-verify-env reads the verifier's read-only pairs, which seed-openbao.sh writes only when OA_BACKUP_VERIFY_* is
+# set (apps/base/backup/README.md: optional); without them it cost the 0.6.1 lab the 30 minutes of the identity step.
 # services-observability/grafana-oidc (apps externalsecret-grafana-oidc.yaml) reads grafana/oidc, the credentials of Grafana's OIDC client,
 # which an operator creates in Zitadel's console and puts into OpenBao by hand; nothing seeds it and Grafana starts without it (its variables
 # are optional). It was SecretSyncedError from the first minute of an install in a proof lab on Scaleway, so a check that counted it could not
@@ -638,7 +640,7 @@ run_resume() { resume_list except | unsuspend; }
 # seed-openbao.sh puts in OpenBao (forgejo/oidc a public placeholder): 18 of those 19 were Ready there, and they stay counted, Loki's S3
 # keys and Alertmanager's URLs included. Step resume (every ExternalSecret that existed, in 0.4.0) uses the same rule. A left-out one that is
 # Ready is counted like any other. OA_DR_ES_OPTIONAL (namespace/name, comma or space separated) replaces the list; empty counts all.
-ES_OPTIONAL_DEFAULT="services-observability/grafana-oidc"
+ES_OPTIONAL_DEFAULT="services-observability/grafana-oidc foundation-databases/backup-verify-env"
 es_state() { # "<ExternalSecrets not Ready> <ExternalSecrets counted> <the ones left out because NotReady and optional, comma separated, or ->"
   K get externalsecret -A --no-headers 2>/dev/null | awk -v opt="${OA_DR_ES_OPTIONAL-$ES_OPTIONAL_DEFAULT}" '
     BEGIN { gsub(/,/, " ", opt); m = split(opt, o, " "); for (i = 1; i <= m; i++) skip[o[i]] = 1 }
@@ -649,7 +651,7 @@ es_state() { # "<ExternalSecrets not Ready> <ExternalSecrets counted> <the ones 
     END { print b + 0, n + 0, (left == "" ? "-" : left) }'
 }
 es_left_out() { # <comma list or ->: one line when an optional ExternalSecret was not Ready
-  [ "$1" = - ] || say "  (not counted, not Ready: ${1//,/, }. Its OpenBao key is put there by hand (grafana/oidc: after Grafana's OIDC client is created in Zitadel, apps externalsecret-grafana-oidc.yaml); the platform runs without it. Every other ExternalSecret is Ready)"
+  [ "$1" = - ] || say "  (not counted, not Ready: ${1//,/, }. Its OpenBao key is optional and not seeded by default (grafana/oidc: by hand, after Grafana's OIDC client is created in Zitadel, apps externalsecret-grafana-oidc.yaml; backup/s3-verify-*: seed-openbao.sh with OA_BACKUP_VERIFY_*); the platform runs without it. Every other ExternalSecret is Ready)"
 }
 check_resume() {
   local bad all left
