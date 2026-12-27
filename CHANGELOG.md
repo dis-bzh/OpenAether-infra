@@ -14,10 +14,16 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ## [Unreleased]
 
+### Added
+
+- **Seven rules drawn from past bugs, over every configuration they depend on, blocking in CI** (`scripts/dev/past-bugs.py --list`): the upgrade path and its interruptions, the backup buckets, the spread of nodes over zones, a worker added, `infra-apply` on a node it cannot reach, a `cilium-config` key a release drops. `test-past-bugs.sh` runs them on the checkout (826 configurations, about 2 minutes), `test-past-bugs-replay.sh` runs each on the version that had its bug and fails unless the rule finds it there; both are in the required `Script Tests`. Seen red, each for its own bug: #279 (parent of #280), the image build of 0.6.1, #391 (0.3.2), #58 (0.1.0), #420 (0.5.0), #490 (0.5.1). The Cilium one is a reconstruction, no commit had it: 0.6.1 with the upgrade page of 0.6.0. Rung: mocked; no cloud ran for this.
+
 ### Fixed
 
 - **`backup-key-recipe.sh audit-sink-watch` (and `audit-sink-secondary-watch`) prints the rights of the off-cluster watcher's key pair** (#318). Nothing gave them, and the 0.6.0 Scaleway lab wrote them by hand. The pair lists and reads the lock, and reads, writes and deletes no object. A bucket has one policy, so the recipe prints the shipper's and the watcher's statements together; `audit-sink` does the same when `WATCHER_PRINCIPAL` is set. Every recipe now warns that `put-bucket-policy` replaces the whole policy: applied as printed, a `verify-*` policy would have cut off the pair that writes the backups. Rung: mocked (`test-backup-key-recipe.sh`). **Not proven:** the printed policy on a real store; on OVH nothing narrows the pair (#379).
 - **Docs: `audit-sink.md` said the sink pair can delete nothing;** it deletes restic's own locks since 0.6.0. How to turn the sink on for a cluster without an overlay is now in OpenAether-apps, `docs/audit-sink.md`.
+- **An upgrade that moves Kubernetes and Talos in one step no longer stops when the env file does not name `talos_version`** (found by the rule above, 12 of 72 configurations, never seen on a cluster). The Kubernetes half was planned with the shipped Talos version, whose image was not built yet, so the plan failed before touching a node. `cluster-upgrade.sh` now writes both running versions before it moves either. Rung: mocked.
+- **A failed Talos image build no longer leaves `talos_version` on a version with no image** (0.5.2 lab on OVH). The cluster could not plan until someone put the old value back; the script does it now, also when the build fails after it published the image, and a re-run finishes the upgrade. Rung: mocked (`test-past-bugs.sh`, `test-cluster-checks.sh`).
 
 ## [0.6.1] — 2026-12-25
 
