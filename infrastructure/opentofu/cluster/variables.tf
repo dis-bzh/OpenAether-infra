@@ -680,6 +680,11 @@ variable "node_baseline" {
     kubelet_server_tls     = optional(bool, false)
   })
   default = null
+
+  validation {
+    condition     = !try(var.node_baseline.kubelet_server_tls, false) || length(var.node_firewall.node_cidrs) > 0
+    error_message = "node_baseline.kubelet_server_tls needs node_firewall.node_cidrs (the node subnets, docs/network.md): the CSR approver accepts no address outside them. node_firewall_mode can stay off."
+  }
 }
 
 variable "cilium_hubble_drop_log" {
@@ -1286,7 +1291,8 @@ variable "node_firewall_mode" {
 
 variable "node_firewall" {
   description = <<-EOT
-    Source ranges of the Talos ingress rules, used only when node_firewall_mode is not "off".
+    Source ranges of the Talos ingress rules, used only when node_firewall_mode is not "off" (node_cidrs also
+    bounds the kubelet serving certificates when node_baseline.kubelet_server_tls is on).
       node_cidrs     the node subnet(s) (required): see docs/network.md for each provider's value
       bastion_cidrs  the bastion subnet (default: none; the bastion then reaches apid only if it is in node_cidrs)
       pod_cidrs      the pod network (default 10.244.0.0/16, Talos's default)

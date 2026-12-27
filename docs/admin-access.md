@@ -250,10 +250,19 @@ artifact stores (`task restore-artifacts … --from replica` reads the other pro
 (`~/.kube/oa-alice-reader.kubeconfig`; a path inside the repository is refused). `ACCESS=admin` asks for `O=oa:admins` instead (cluster-admin through the
 group). The private key is generated on your machine; the `system:masters` file only files and approves the request, and stays the escrowed break-glass
 credential, not the routine one. Who holds that credential and when it is re-issued is the break-glass custody paragraph above (infra #331, decided: one holder today); the limit is in [`support.md`](support.md). What each group may do is the apps `platform-rbac` brick (`oa-admins` to `cluster-admin`, `oa-readers` to `view`): a certificate
-carrying a group no binding names can do nothing. Revoking one person before the certificate expires means deleting or narrowing the binding of their
-group (it takes effect at once, the certificate stays valid but is refused); a group binding cannot single out one holder, so for per-person revocation
-bind the user by name instead (`rbac-review` flags it for you to record). `rbac-review` and `cluster-security` 3.7 allow exactly these two bindings and nothing else under those names.
-Not run on a cloud yet: the checks are in the lab checklist. It does not add OIDC, MFA or an audit shipping pipeline: the apiserver audit log stays on the control plane.
+carrying a group no binding names can do nothing. `rbac-review` and `cluster-security` 3.7 allow exactly these two bindings and nothing else under those names.
+
+- **The shared file is for the first admin.** A holder of `oa:admins` renews, and issues for others, from their own kubeconfig, without the
+  state or the break-glass: `KUBECONFIG=~/.kube/oa-alice-admin.kubeconfig scripts/ops/kubeconfig-new.sh alice --role admin` (then `bob` for
+  someone else). A reader cannot renew: an admin does it. Nobody can request `system:masters`, the API server refuses it.
+- **Cutting someone off before the certificate expires** means deleting the binding of their **group**, which cuts every holder at once: a group
+  binding cannot single out one person. Flux restores the binding, so first
+  `flux suspend kustomization platform-rbac` (or patch `spec.suspend`), delete it, and wait for that certificate to expire (24 h at most) before
+  resuming; until then the others use the break-glass. An admin may have issued other credentials: read the audit log.
+- **Drill:** `task identity-drill PROVIDER=…` issues a reader and an admin for 10 minutes and checks all of this on the live cluster (`CUT=1`: the
+  binding deleted and put back; `EXPIRY=1`: waits for the refusal). Run on a local Kubernetes 1.37 (kind, 2026-12-27); **not on a cloud yet**.
+
+It does not add OIDC (planned for 1.0.0, with an issuer you bring) or MFA. The apiserver audit log names the person.
 
 **Review at staff change.** Whoever joins or leaves, run `task rbac-review` (a read-only `kubectl`, `KUBECONFIG` set):
 it lists every binding with its subjects in `rbac-review/rbac-review-<date>.tsv` and flags a named User/Group, an anonymous

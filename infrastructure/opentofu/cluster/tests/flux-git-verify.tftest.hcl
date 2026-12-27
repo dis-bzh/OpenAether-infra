@@ -229,6 +229,10 @@ run "cluster_identity_output_matches_rendered_configmap" {
     error_message = "with the audit sink off no host key is published"
   }
   assert {
+    condition     = length([for k in keys(output.cluster_identity) : k if startswith(k, "NODE_")]) == 0 && !strcontains(local.flux_bootstrap_manifest, "NODE_NAME_PREFIX")
+    error_message = "without kubelet_server_tls no NODE_* key is published: the rendered manifest is unchanged"
+  }
+  assert {
     condition     = length([for k in keys(output.cluster_identity) : k if startswith(k, "ALERT_")]) == 0 && !strcontains(local.flux_bootstrap_manifest, "ALERT_")
     error_message = "with the alert hosts unset no ALERT_* key is published, so the apps defaults apply (#454)"
   }
@@ -248,6 +252,30 @@ run "alert_hosts_are_published_when_set" {
     ])
     error_message = "a set alert host must be in the cluster_identity output and in the rendered ConfigMap, with the same value"
   }
+}
+
+# apps #93: the limits of the kubelet-serving CSR approver are published with kubelet_server_tls, and only then.
+run "csr_approver_limits_are_published_with_kubelet_server_tls" {
+  command = plan
+  variables {
+    node_baseline = { kubelet_server_tls = true }
+    node_firewall = { node_cidrs = ["10.0.0.0/24", "10.0.1.0/24"] }
+  }
+  assert {
+    condition = alltrue([
+      for k, v in { NODE_NAME_PREFIX = "${var.cluster_name}-${var.environment}", NODE_CIDRS = "10.0.0.0/24,10.0.1.0/24" } :
+      lookup(output.cluster_identity, k, "") == v && strcontains(local.flux_bootstrap_manifest, "  ${k}: ${v}\n")
+    ])
+    error_message = "kubelet_server_tls must publish NODE_NAME_PREFIX and NODE_CIDRS in the output and in the rendered ConfigMap"
+  }
+}
+
+run "kubelet_server_tls_without_node_cidrs_is_refused" {
+  command = plan
+  variables {
+    node_baseline = { kubelet_server_tls = true }
+  }
+  expect_failures = [var.node_baseline]
 }
 
 run "an_alert_url_is_refused" {

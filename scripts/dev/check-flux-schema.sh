@@ -73,6 +73,10 @@ variable "beat" {
   type    = string
   default = ""
 }
+variable "nodes" {
+  type    = string
+  default = ""
+}
 output "manifest" {
   value = templatefile("$ROOT/$TEMPLATE", {
     namespace         = "flux-system"
@@ -90,6 +94,8 @@ output "manifest" {
     audit_sink_secondary_host  = var.sink2
     alert_chat_host            = var.chat
     alert_heartbeat_host       = var.beat
+    node_name_prefix           = var.nodes
+    node_cidrs                 = var.nodes == "" ? "" : "10.0.1.0/24,10.0.2.0/24"
     openbao_pgp_keys  = var.keys
     openbao_threshold = 2
     flux_git_verify_enabled = var.verify
@@ -98,13 +104,14 @@ output "manifest" {
 }
 HCL
 (cd "$tmp/render" && tofu init -input=false >/dev/null 2>&1) || { echo "✗ tofu init failed in the render sandbox" >&2; exit 1; }
-render() { # <name> <keys json> [verify true|false] [sink host] [secondary sink host] [chat host] [heartbeat host]
-  (cd "$tmp/render" && tofu apply -auto-approve -input=false -var "keys=$2" -var "verify=${3:-false}" -var "sink=${4:-}" -var "sink2=${5:-}" -var "chat=${6:-}" -var "beat=${7:-}" >/dev/null 2>&1 && tofu output -raw manifest) > "$tmp/$1.yaml" ||
+render() { # <name> <keys json> [verify true|false] [sink host] [secondary sink host] [chat host] [heartbeat host] [node name prefix]
+  (cd "$tmp/render" && tofu apply -auto-approve -input=false -var "keys=$2" -var "verify=${3:-false}" -var "sink=${4:-}" -var "sink2=${5:-}" -var "chat=${6:-}" -var "beat=${7:-}" -var "nodes=${8:-}" >/dev/null 2>&1 && tofu output -raw manifest) > "$tmp/$1.yaml" ||
     { echo "✗ the template does not render ($1)" >&2; exit 1; }
 }
 render rendered-dev '[]'
 render rendered-prod '["AAAA","BBBB","CCCC"]'
 render rendered-verify '[]' true # opt-in flux_git_verify: Secret + spec.verify must be schema-valid too
+render rendered-nodes '[]' false '' '' '' '' demo-dev # kubelet-serving CSR approver limits (apps #93)
 render rendered-sink '[]' false s3.gra.example.invalid s3.par.example.invalid chat.example.invalid beat.example.invalid # audit sink (infra #318) and alert hosts (#454)
 grep -q '^  AUDIT_SINK_HOST: s3.gra.example.invalid$' "$tmp/rendered-sink.yaml" && grep -q '^  AUDIT_SINK_SECONDARY_HOST: s3.par.example.invalid$' "$tmp/rendered-sink.yaml" &&
   ! grep -q 'AUDIT_SINK' "$tmp/rendered-dev.yaml" ||
@@ -112,6 +119,9 @@ grep -q '^  AUDIT_SINK_HOST: s3.gra.example.invalid$' "$tmp/rendered-sink.yaml" 
 grep -q '^  ALERT_CHAT_HOST: chat.example.invalid$' "$tmp/rendered-sink.yaml" && grep -q '^  ALERT_HEARTBEAT_HOST: beat.example.invalid$' "$tmp/rendered-sink.yaml" &&
   ! grep -q 'ALERT_' "$tmp/rendered-dev.yaml" ||
   { echo "✗ the alert delivery hosts are not rendered exactly when they are set" >&2; exit 1; }
+grep -q '^  NODE_NAME_PREFIX: demo-dev$' "$tmp/rendered-nodes.yaml" && grep -q '^  NODE_CIDRS: 10.0.1.0/24,10.0.2.0/24$' "$tmp/rendered-nodes.yaml" &&
+  ! grep -q 'NODE_' "$tmp/rendered-dev.yaml" ||
+  { echo "✗ the node limits are not rendered exactly when kubelet_server_tls is on" >&2; exit 1; }
 grep -q 'name: git-signers' "$tmp/rendered-verify.yaml" && ! grep -q 'git-signers' "$tmp/rendered-dev.yaml" ||
   { echo "✗ git-signers is not rendered exactly when flux_git_verify is on" >&2; exit 1; }
 grep -q 'name: openbao-operator-keys' "$tmp/rendered-prod.yaml" && ! grep -q 'name: openbao-operator-keys' "$tmp/rendered-dev.yaml" ||
@@ -119,7 +129,7 @@ grep -q 'name: openbao-operator-keys' "$tmp/rendered-prod.yaml" && ! grep -q 'na
 
 flux schema extract crd "$VENDORED" -d "$tmp/schemas" >/dev/null
 
-for f in rendered-dev rendered-prod rendered-verify rendered-sink; do
+for f in rendered-dev rendered-prod rendered-verify rendered-sink rendered-nodes; do
   flux schema validate "$tmp/$f.yaml" \
     --schema-location "$tmp/schemas" --schema-location default --verbose
 done
