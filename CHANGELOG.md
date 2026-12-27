@@ -16,8 +16,8 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ### Added
 
-- **`task identity-drill`** (`scripts/ops/identity-drill.sh`, apps #87): on a live cluster, issues a reader and an admin for 10 minutes, reads from the API server what each may do, renews the admin without the shared `system:masters` file, checks that nobody can request `system:masters`, and optionally cuts the group and waits for the expiry. Rung: a local Kubernetes 1.37 (kind, 2026-12-27). **Not run on a cloud.**
-- **`node_baseline.kubelet_server_tls` can be used end to end** (apps #93): it now requires `node_firewall.node_cidrs` and publishes `NODE_NAME_PREFIX` and `NODE_CIDRS` in `cluster-identity`, the limits of the OpenAether-apps component `kubelet-csr-approver`. Off, the rendered manifest is unchanged. Rung: mocked (`flux-git-verify.tftest.hcl`). **Not run on Talos.**
+- **`task identity-drill`** (`scripts/ops/identity-drill.sh`, apps #87): on a live cluster, issues a reader and an admin for 10 minutes, reads from the API server what each may do, renews the admin without the shared `system:masters` file, checks that nobody can request `system:masters`, and optionally cuts the group and waits for the expiry. Rung: a local Kubernetes 1.37 (kind), then Scaleway (2026-12-27, n = 1): 16 checks of 16, the certificate refused after 602 s, both names in the audit log of the control planes.
+- **`node_baseline.kubelet_server_tls` can be used end to end** (apps #93): it now requires `node_firewall.node_cidrs` and publishes `NODE_NAME_PREFIX` and `NODE_CIDRS` in `cluster-identity`, the limits of the OpenAether-apps component `kubelet-csr-approver`. Off, the rendered manifest is unchanged. Rung: mocked (`flux-git-verify.tftest.hcl`), then Scaleway on Talos (2026-12-27, n = 1): turned on on a running cluster, no machine replaced, 6 certificates of 6 verified.
 
 ### Changed
 
