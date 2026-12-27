@@ -2007,7 +2007,8 @@ tasks:
       - task: kubeconfig
         vars: {ROLE: '{{.ROLE}}', PROVIDER: '{{.PROVIDER}}'}
       - |
-        KUBECONFIG="$PWD/kubeconfig" ../../../scripts/ops/identity-drill.sh {{if .CUT}}--cut{{end}} {{if .EXPIRY}}--wait-expiry{{end}}
+        KUBECONFIG="$PWD/kubeconfig" ../../../scripts/ops/identity-drill.sh \
+          {{if .CUT}}--cut{{end}} {{if .EXPIRY}}--wait-expiry{{end}}
 
   backup-state:
     desc: >-
