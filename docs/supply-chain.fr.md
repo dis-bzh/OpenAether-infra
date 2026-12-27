@@ -116,7 +116,7 @@ les politiques des buckets d'état et d'artefacts ne sont pas traités ici.
 
 ## Réglages du dépôt en tant que code
 
-`.github/rulesets/main.json` et `tags.json` sont les deux rulesets tels que GitHub les rend.
+`.github/rulesets/main.json`, `release.json` (les mêmes règles sur `release/*`) et `tags.json` sont les rulesets tels que GitHub les rend.
 `check-required-checks.sh` (chaque jour et à chaque push sur main, `repo-settings.yml`) les
 compare champ par champ aux rulesets vivants (les acteurs de contournement seulement si le jeton
 peut les lire), vérifie que main exige une pull request et interdit force-push et suppression,
