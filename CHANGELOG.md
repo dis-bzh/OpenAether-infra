@@ -27,6 +27,7 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ### Fixed
 
+- **`dr-restore-plan` refuses to rebuild with `kubelet_server_tls = true`** (apps #93): the chain runs `kubectl exec` before the CSR approver exists, and every one would fail. Turn it off for the rebuild, on again afterwards. Rung: mocked.
 - **`cluster-verify` passed 32 of 32 while Zitadel had failed to install** (lab 0.6.1): the `identity` Kustomization does not wait for its HelmRelease, and nothing read HelmReleases. It now fails on a release helm-controller gave up on, or one still failing 30 minutes after its creation, names one that is still installing without counting it as passed, and ignores suspended ones. Rung: mocked (`test-pins-verify.sh`). **Not proven:** on a real cluster. The Zitadel defect itself is fixed in OpenAether-apps.
 - **`dr-restore-plan` could report "chain complete" on an empty or half-loaded database**, in two orders found by the model: a second rebuild after one that was given up recovered from the abandoned rebuild's archive, and the nightly `cnpg-dump` could make `latest` a dump of the empty database. **Changed for the operator:** with an earlier rebuild in the stores, `--source-generation N` is asked for. `backup-databases` is now held until the databases are loaded, and `dbs` refuses a database with no table but the canary. Rung: mocked, no lab.
 - **A roll that stopped after the destroy printed "re-run to resume"**, which its own pre-flight refuses: it now prints the `task cluster-replace-node` command.

@@ -149,6 +149,8 @@ s3_creds_missing() {
 needs_cluster() {
   command -v "${TASK%% *}" >/dev/null 2>&1 || echo "task on PATH"
   [ "$DEPLOY_FLUX" = false ] || echo "deploy_flux = false in ${TFVARS##*/} (now '${DEPLOY_FLUX:-unset}'): Flux must not race the seal key Secret"
+  # The chain runs `kubectl exec` while the CSR approver is not there yet (or held): without a serving certificate every exec fails.
+  ! grep -qE '^[^#]*kubelet_server_tls[[:space:]]*=[[:space:]]*true' "$TFVARS" || echo "kubelet_server_tls = false in ${TFVARS##*/} until the rebuild is over: no kubelet has a serving certificate before the CSR approver runs, and the chain needs kubectl exec"
 }
 needs_seedkey() { missing_file --seal-key-file "$SEALKEY" "the escrowed OpenBao seal key, decrypted (gpg -d openbao-seal-key.gpg), outside any repository"; }
 needs_flux() { :; }
