@@ -551,6 +551,48 @@ else
 fi
 fi
 
+# --- Every HelmRelease is installed (lab 0.6.1) -------------------------------------------------------------------------------
+#
+# A Kustomization with `wait: false` is Ready whatever becomes of its HelmRelease: Zitadel never installed, `identity` stayed Ready and this
+# verify passed 32 of 32. Red when helm-controller gave up (Stalled), or when a release older than HR_GRACE is still failing. A younger one, or
+# an upgrade in flight without a failure, is a warning that names it: cluster-up runs this while the platform is still installing.
+if [ "$PROVIDER" != local ] && [ "$WANT_FLUX" = true ]; then
+HR_GRACE=1800   # seconds: the first install plus its three retries at helm-controller's 5 min timeout, with a margin
+kjson 'type == "object" and (.items | type == "array")' get helmreleases.helm.toolkit.fluxcd.io -A -o json; kj=$?
+if [ "$kj" -eq 1 ]; then
+  info "The HelmReleases are installed"
+  unk "could not list the HelmReleases${KJ_ERR:+ (${KJ_ERR:0:160})} — whether the applications are installed is UNCHECKED"
+elif [ "$kj" -ne 0 ] || ! HR_ROWS="$(jq -r --argjson grace "$HR_GRACE" '
+    def secs: (try fromdateiso8601 catch null) | if . == null then null else (now - .) end;
+    .items[] | select(.spec.suspend != true)
+    | ([.status.conditions[]? | select(.type == "Ready")][0]) as $r
+    | (any(.status.conditions[]?; .type == "Stalled" and .status == "True")) as $stalled
+    | ((.metadata.creationTimestamp // "" | secs) // ($grace + 1)) as $age
+    | ((($r.lastTransitionTime // "") | secs) // 301) as $since
+    | ((.status.installFailures // 0) + (.status.upgradeFailures // 0)) as $failures
+    | (if $stalled then "bad"
+       elif $r.status == "True" and (.status.observedGeneration // 0) == (.metadata.generation // 0) then "ok"
+       elif $age <= $grace then "wait"
+       elif $failures > 0 or ($r.status == "False" and $since > 300) then "bad"
+       else "wait" end)
+      + "\t\(.metadata.namespace)/\(.metadata.name)\t"
+      + ("\($r.reason // "no Ready condition yet"): \($r.message // "")" | gsub("[\\r\\n\\t]+"; " ") | .[0:240])' <<<"$KJ_OUT" 2>/dev/null)"; then
+  info "The HelmReleases are installed"
+  unk "could not read the HelmReleases: the answer is not a list as JSON${KJ_ERR:+ (${KJ_ERR:0:160})} — whether the applications are installed is UNCHECKED"
+elif [ -n "$HR_ROWS" ]; then
+  info "The HelmReleases are installed"
+  hr_ok=0
+  while IFS=$'\t' read -r verdict hr why; do
+    case "$verdict" in
+      ok) hr_ok=$((hr_ok + 1)) ;;
+      wait) warn "HelmRelease ${hr} is not installed yet (${why}) — this run does not vouch for it: run the verify again in a few minutes" ;;
+      *) bad "HelmRelease ${hr} is failing: ${why}. Read: kubectl -n ${hr%%/*} describe helmrelease ${hr#*/}, then the pods and Jobs of that namespace" ;;
+    esac
+  done <<<"$HR_ROWS"
+  [ "$hr_ok" -eq 0 ] || ok "${hr_ok} HelmRelease(s) Ready (suspended ones are not judged)"
+fi
+fi
+
 # --- The platform CNPG Clusters run the 0.4.0 synchronous replication and archive (study LAB-B2) ----------------------------
 #
 # Declared: the block spec.postgresql.synchronous = any / 1 / required / failoverQuorum (the 0.4.0 content). Converged by
