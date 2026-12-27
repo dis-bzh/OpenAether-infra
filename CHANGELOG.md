@@ -14,6 +14,15 @@ in git. 0.1.0 is the first entry describing something proven.
 
 ## [Unreleased]
 
+### Added
+
+- **TLA+ models of the rebuild from a backup and of the control-plane replacement** (`formal/`, `docs/formal-models.md`), checked in `task test-scripts`. They say nothing about durations.
+
+### Fixed
+
+- **`dr-restore-plan` could report "chain complete" on an empty or half-loaded database**, in two orders found by the model: a second rebuild after one that was given up recovered from the abandoned rebuild's archive, and the nightly `cnpg-dump` could make `latest` a dump of the empty database. **Changed for the operator:** with an earlier rebuild in the stores, `--source-generation N` is asked for. `backup-databases` is now held until the databases are loaded, and `dbs` refuses a database with no table but the canary. Rung: mocked, no lab.
+- **A roll that stopped after the destroy printed "re-run to resume"**, which its own pre-flight refuses: it now prints the `task cluster-replace-node` command.
+
 ## [0.6.1] — 2026-12-25
 
 Security fix release of 0.6.0 (pairs with OpenAether-apps 0.6.1), for the findings that made the 0.6.0 image scans red. **Read the Cilium interruption below and in `docs/upgrade.md` before upgrading.** **Also fixed, in OpenAether-apps 0.6.1: a cluster with `git_ref` set and no `git_commit` deployed nothing in 0.5.2 and 0.6.0** (the platform Kustomization failed with `spec.ref.commit ... must be of type string`); workaround on those versions: set `git_commit`. Still red, no fixed image found: Forgejo (CVE-2026-60002) and Longhorn (samba), OpenAether-apps #267 and #268. No guarantee and no support.
