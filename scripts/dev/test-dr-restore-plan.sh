@@ -135,6 +135,10 @@ run --seal-key-file "$SEAL" --restic-password-file "$RPW" --recovery-shares-dir 
 run "${ALL[@]}" --strict; chk "--strict passes when everything is in place" "[ $RC = 0 ]"
 sed -i 's/^deploy_flux = false/deploy_flux = true/' "$OA_ENVS_DIR/management-scaleway.tfvars"
 run "${ALL[@]}" --strict; chk "deploy_flux = true is a missing input of the cluster step (Flux would race the seal key)" "[ $RC = 1 ] && grep -q 'deploy_flux = false' '$TMP/stdout'"
+new; printf 'node_baseline = {\n  # kubelet_server_tls = true\n}\n' >>"$OA_ENVS_DIR/management-scaleway.tfvars"
+run "${ALL[@]}" --strict; chk "kubelet_server_tls in a comment is not a switch" "[ $RC = 0 ]"
+printf 'node_baseline = { kubelet_server_tls = true }\n' >>"$OA_ENVS_DIR/management-scaleway.tfvars"
+run "${ALL[@]}" --strict; chk "kubelet_server_tls = true is refused: kubectl exec would fail before the CSR approver runs (apps #93)" "[ $RC = 1 ] && grep -q 'kubelet_server_tls = false' '$TMP/stdout'"
 new; run "${ALL[@]}" --only etcd-fetch --scenario etcd --restic-password-file /nonexistent --strict
 chk "a restic password file that is not there is a missing input" "[ $RC = 1 ] && grep -q 'restic-password-file' '$TMP/stdout'"
 
