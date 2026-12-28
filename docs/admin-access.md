@@ -260,7 +260,7 @@ carrying a group no binding names can do nothing. `rbac-review` and `cluster-sec
   `flux suspend kustomization platform-rbac` (or patch `spec.suspend`), delete it, and wait for that certificate to expire (24 h at most) before
   resuming; until then the others use the break-glass. An admin may have issued other credentials: read the audit log.
 - **Drill:** `task identity-drill PROVIDER=…` issues a reader and an admin for 10 minutes and checks all of this on the live cluster (`CUT=1`: the
-  binding deleted and put back; `EXPIRY=1`: waits for the refusal). Run on a local Kubernetes 1.37 (kind, 2026-12-27); **not on a cloud yet**.
+  binding deleted and put back; `EXPIRY=1`: waits for the refusal). Run on a local Kubernetes 1.37 (kind) and on Scaleway (2026-12-27, once: 16 of 16, refused after 602 s).
 
 It does not add OIDC (planned for 1.0.0, with an issuer you bring) or MFA. The apiserver audit log names the person.
 

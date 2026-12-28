@@ -261,7 +261,7 @@ The Secrets `iam-admin` and `iam-admin-pat` do not come back (observed on a proo
 
 - the copy must be older than the snapshot that is restored: check `kubectl -n services-identity get pushsecret` (`Synced`) once after an install or an upgrade. On a rebuilt cluster it says `Errored`, its source being gone: expected;
 - a cluster rebuilt before that change has no copy: a human owner creates a new token in the console;
-- **not run on a rebuild by this chain.** What was run: a real Zitadel on a dumped and restored database accepted the old token, and the copy itself on a local Kubernetes.
+- run once on a rebuild by this chain (Scaleway, 2026-12-27): the token read from OpenBao afterwards was the one from before, and Zitadel accepted it.
 
 ### In-place etcd restore: the hand steps (lab 28B)
 

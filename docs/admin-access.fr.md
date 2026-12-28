@@ -267,7 +267,7 @@ credential de secours sous séquestre, pas le routinier. Qui détient ce credent
   `spec.suspend`), puis le supprimer, et attendre l'expiration de ce certificat (24 h au plus) avant de reprendre ; d'ici là les autres passent par l'accès
   de secours. Un administrateur a pu émettre d'autres accès : lire le journal d'audit.
 - **Exercice :** `task identity-drill PROVIDER=…` émet un lecteur et un administrateur pour 10 minutes et vérifie tout cela sur le cluster (`CUT=1` : le
-  binding supprimé puis remis ; `EXPIRY=1` : attend le refus). Joué sur un Kubernetes 1.37 local (kind, 2026-12-27) ; **pas encore sur un cloud**.
+  binding supprimé puis remis ; `EXPIRY=1` : attend le refus). Joué sur un Kubernetes 1.37 local (kind) et sur Scaleway (2026-12-27, une fois : 16 sur 16, refus après 602 s).
 
 Cela n'ajoute ni OIDC (prévu en 1.0.0, avec un émetteur que vous apportez) ni MFA. Le journal d'audit de l'apiserver nomme la personne.
 

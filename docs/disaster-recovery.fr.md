@@ -263,7 +263,7 @@ Les Secrets `iam-admin` et `iam-admin-pat` ne reviennent pas (observé sur un la
 
 - la copie doit être antérieure au snapshot restauré : vérifier `kubectl -n services-identity get pushsecret` (`Synced`) une fois après une installation ou une mise à niveau. Sur un cluster reconstruit il indique `Errored`, sa source ayant disparu : attendu ;
 - un cluster reconstruit avant ce changement n'a pas de copie : un propriétaire humain crée un nouveau jeton dans la console ;
-- **non joué sur une reconstruction par cette chaîne.** Ce qui l'a été : un vrai Zitadel sur une base sauvegardée puis restaurée a accepté l'ancien jeton, et la copie elle-même sur un Kubernetes local.
+- joué une fois sur une reconstruction par cette chaîne (Scaleway, 2026-12-27) : le jeton lu ensuite dans OpenBao était celui d'avant, et Zitadel l'a accepté.
 
 ### Restauration etcd sur place : les étapes à la main (lab 28B)
 
