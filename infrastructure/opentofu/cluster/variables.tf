@@ -344,7 +344,7 @@ variable "kubernetes_version" {
   description = "Kubernetes version"
   type        = string
   # renovate: datasource=github-releases depName=kubernetes/kubernetes
-  default = "v1.37.4"
+  default = "v1.38.0"
 }
 
 variable "node_distribution" {
