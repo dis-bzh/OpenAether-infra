@@ -16,7 +16,7 @@
 set -euo pipefail
 
 # renovate: datasource=github-releases depName=koalaman/shellcheck extractVersion=^v(?<version>.*)$
-SHELLCHECK_VERSION="0.11.0"
+SHELLCHECK_VERSION="0.12.0"
 
 # shellcheck source=scripts/lib/common.sh
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
